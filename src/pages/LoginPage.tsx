@@ -105,9 +105,7 @@ const LoginPage = () => {
     alert('Forgot password functionality will be implemented soon!');
   };
 
-  const handleCreateAccount = () => {
-    navigate('/signup');
-  };
+  const handleCreateAccount = () => navigate('/signup');   // ✅ Go to signup
 
   return (
     <div className="min-h-screen bg-gray-100">
