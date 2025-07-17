@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 interface SignupFormData {
   fullName: string;
@@ -48,6 +49,7 @@ const InputField = ({
 );
 
 const SignupPage = () => {
+  const navigate = useNavigate();
   const [formData, setFormData] = useState<SignupFormData>({
     fullName: '',
     email: '',
@@ -118,9 +120,7 @@ const SignupPage = () => {
       setIsLoading(false);
       alert('Account created successfully! Welcome to Papup!');
       console.log('Account created for:', formData.fullName, formData.email);
-      // For now, just show success message
-      // In real app, you'd use: navigate('/dashboard');
-      window.location.href = '/dashboard';
+      navigate('/dashboard');
     }, 2000);
   };
 
@@ -129,9 +129,7 @@ const SignupPage = () => {
   };
 
   const handleLoginRedirect = () => {
-    alert('Redirecting to login page...');
-    // In real app, you'd use: navigate('/login');
-    window.location.href = '/login';
+    navigate('/login');
   };
 
   return (
