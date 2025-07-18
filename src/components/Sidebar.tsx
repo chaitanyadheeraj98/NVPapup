@@ -1,3 +1,5 @@
+import React from 'react';
+
 interface SidebarProps {
   onLogout: () => void;
 }
@@ -9,7 +11,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
   };
 
   return (
-    <div className="w-64 min-h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-white flex flex-col shadow-xl">
+    <div className="fixed top-0 left-0 w-64 h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-white flex flex-col shadow-xl z-30">
       {/* Header */}
       <div className="p-6 border-b border-slate-700/50">
         <div className="flex items-center space-x-3 mb-3">

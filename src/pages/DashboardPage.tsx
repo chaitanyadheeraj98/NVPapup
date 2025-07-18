@@ -27,26 +27,22 @@ const DashboardPage: React.FC = () => {
 
   return (
     <DashboardLayout onLogout={handleLogout}>
-      {/* Main Content */}
-      <div className="flex flex-col h-full">
-        {/* Central AI Bot Area */}
-        <div className="flex-1 flex items-center justify-center p-8">
-          <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-12 max-w-lg w-full text-center transform hover:scale-105 transition-all duration-300">
+      {/* This container stretches and allows content to scroll down */}
+      <div className="flex-1 min-h-0 flex flex-col">
+        {/* Scrollable content area: starts at top, grows downward */}
+        <div className="flex-1 min-h-0 flex flex-col p-8 space-y-8 overflow-y-auto">
+          <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-12 max-w-lg w-full mx-auto text-center transform hover:scale-105 transition-all duration-300">
             {/* AI Bot Avatar */}
             <div className="mb-8">
               <div className="w-32 h-32 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto flex items-center justify-center shadow-xl border-4 border-white/30 relative">
                 <div className="absolute inset-0 rounded-full bg-gradient-to-br from-blue-400/30 to-purple-500/30 animate-pulse" />
                 <span className="text-5xl relative z-10">🤖</span>
               </div>
-              
-              {/* Status Indicator */}
               <div className="mt-4 flex items-center justify-center space-x-2">
                 <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
                 <span className="text-sm font-medium text-slate-600">AI Assistant Online</span>
               </div>
             </div>
-            
-            {/* AI Bot Info */}
             <div className="mb-6">
               <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-3">
                 AI Journal Companion
@@ -55,8 +51,6 @@ const DashboardPage: React.FC = () => {
                 Your personal AI journaling assistant is ready to help you reflect, write, and discover new insights about yourself.
               </p>
             </div>
-            
-            {/* Quick Stats */}
             <div className="grid grid-cols-3 gap-4 mb-6">
               <div className="bg-white/50 backdrop-blur-sm rounded-xl p-3 border border-white/20">
                 <div className="text-lg font-bold text-blue-600">12</div>
@@ -71,8 +65,6 @@ const DashboardPage: React.FC = () => {
                 <div className="text-xs text-slate-500">Mood</div>
               </div>
             </div>
-            
-            {/* Quick Actions */}
             <div className="flex space-x-3">
               <button className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium py-2 px-4 rounded-xl transition-all duration-200 transform hover:scale-105">
                 Start Writing
@@ -82,10 +74,11 @@ const DashboardPage: React.FC = () => {
               </button>
             </div>
           </div>
+          {/* If you want to add messages below, just add more <div> elements here */}
         </div>
 
-        {/* Chat Input Area - Bottom Fixed */}
-        <div className="bg-white/80 backdrop-blur-lg border-t border-white/20 p-6 rounded-t-2xl shadow-lg">
+        {/* Chat Input Area - pinned to bottom, doesn't grow */}
+        <div className="bg-white/80 backdrop-blur-lg border-t border-white/20 p-6 rounded-t-2xl shadow-lg shrink-0">
           <div className="max-w-4xl mx-auto">
             {/* Input Header */}
             <div className="flex items-center justify-between mb-4">
@@ -100,8 +93,6 @@ const DashboardPage: React.FC = () => {
                 <span>AI-powered responses</span>
               </div>
             </div>
-            
-            {/* Chat Input */}
             <div className="flex items-center space-x-4">
               <div className="flex items-center space-x-2">
                 <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
@@ -109,7 +100,6 @@ const DashboardPage: React.FC = () => {
                 </div>
                 <span className="text-sm font-medium text-slate-600">Ask AI</span>
               </div>
-              
               <div className="flex-1 flex space-x-3">
                 <div className="flex-1 relative">
                   <input
@@ -124,7 +114,6 @@ const DashboardPage: React.FC = () => {
                     Press Enter
                   </div>
                 </div>
-                
                 <button
                   onClick={handleSend}
                   disabled={!chatInput.trim()}
@@ -134,7 +123,6 @@ const DashboardPage: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
                   </svg>
                 </button>
-                
                 <button
                   onClick={handlePapup}
                   className="px-8 py-4 bg-white/70 backdrop-blur-sm border border-white/30 text-slate-700 hover:bg-white/90 hover:border-slate-300 font-semibold rounded-2xl transition-all duration-200 transform hover:scale-105 shadow-lg"
@@ -148,7 +136,6 @@ const DashboardPage: React.FC = () => {
                 </button>
               </div>
             </div>
-            
             {/* Quick Suggestions */}
             <div className="mt-4 flex items-center space-x-2">
               <span className="text-xs text-slate-500">Try:</span>

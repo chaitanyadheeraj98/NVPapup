@@ -1,7 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import LoginPage from './pages/LoginPage';
 import SignupPage from './pages/SignupPage';
-import Dashboard from './pages/Dashboard'; // ✅ Fix: DashBoard → Dashboard
+import Dashboard from './pages/DashBoard'; // ✅ Fix: DashBoard → Dashboard
 
 import './App.css';
 
