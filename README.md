@@ -1,244 +1,302 @@
-# PAPUP - Personal Journal & Social Platform
+# 🚀 NVPapup Backend - Authentication System
 
-![Version](https://img.shields.io/badge/version-NV--0.0.0.1-blue.svg)
-![Status](https://img.shields.io/badge/status-Backend%20Complete-green.svg)
-![License](https://img.shields.io/badge/license-MIT-green.svg)
+[![Version](https://img.shields.io/badge/version-NV%200.0.0.1-blue.svg)](https://github.com/chaitanyadheeraj98/NVPapup)
+[![Node.js](https://img.shields.io/badge/node.js-v18+-green.svg)](https://nodejs.org/)
+[![TypeScript](https://img.shields.io/badge/typescript-v5.4+-blue.svg)](https://www.typescriptlang.org/)
+[![MongoDB](https://img.shields.io/badge/mongodb-v8.16+-green.svg)](https://www.mongodb.com/)
 
-A modern, secure personal journaling platform with social features built using the MERN stack.
+A robust, production-ready backend authentication system built with Node.js, Express, TypeScript, and MongoDB.
 
-## 🚀 Current Status - NV-0.0.0.1
+## ✨ Features
 
-✅ **Backend Complete & Operational**
-- Express.js server with TypeScript
-- MongoDB Atlas integration
-- Authentication system architecture
-- Security middleware configured
-- RESTful API structure
+### 🔐 Authentication System
+- **User Registration** with validation
+- **Secure Login** with JWT tokens
+- **Password Hashing** using bcrypt
+- **Protected Routes** with middleware
+- **User Profile Management**
 
-🔄 **In Development**
-- Frontend React application
-- Authentication UI
-- Journal features
+### 🛡️ Security Features
+- **JWT Token Authentication**
+- **Password Encryption** (bcrypt with salt rounds)
+- **Input Validation** and sanitization
+- **CORS Protection**
+- **Helmet Security Headers**
+- **Environment Variables** for sensitive data
 
-## 🛠️ Tech Stack
-
-### Backend
-- **Node.js** - Runtime environment
-- **Express.js** - Web framework
-- **TypeScript** - Type safety
-- **MongoDB** - Database (Atlas)
-- **Mongoose** - ODM
-- **JWT** - Authentication
-- **bcryptjs** - Password hashing
-
-### Frontend (Coming Soon)
-- **React** - UI framework
-- **TypeScript** - Type safety
-- **Vite** - Build tool
-- **Tailwind CSS** - Styling
-
-### Security & Middleware
-- **Helmet** - Security headers
-- **CORS** - Cross-origin requests
-- **Morgan** - HTTP logging
-
-### Development Tools
-- **ts-node** - TypeScript execution
-- **nodemon** - Auto-restart
-- **ESLint** - Code quality
-
-## 📁 Project Structure
-
-```
-PAPUP/
-├── backend/                 # Node.js API Server
-│   ├── src/
-│   │   ├── config/
-│   │   │   └── database.ts  # MongoDB connection
-│   │   ├── controllers/
-│   │   │   └── authController.ts  # Authentication logic
-│   │   ├── middleware/
-│   │   │   └── auth.ts      # JWT middleware
-│   │   ├── models/
-│   │   │   └── User.ts      # User schema
-│   │   ├── routes/
-│   │   │   └── authRoutes.ts # Auth endpoints
-│   │   ├── utils/
-│   │   │   └── jwt.ts       # JWT utilities
-│   │   └── server.ts        # Main server file
-│   ├── .env                 # Environment variables
-│   ├── package.json         # Dependencies
-│   └── tsconfig.json        # TypeScript config
-├── frontend/                # React App (Vite + TypeScript)
-│   ├── src/                 # React source code
-│   ├── public/              # Static assets
-│   ├── package.json         # Frontend dependencies
-│   └── vite.config.ts       # Vite configuration
-└── README.md                # Project documentation
-```
+### 🏗️ Technical Architecture
+- **MVC Pattern** (Model-View-Controller)
+- **TypeScript** with strict mode
+- **ESLint** for code quality
+- **MongoDB** with Mongoose ODM
+- **Express.js** v4.18.2 (stable)
+- **Modular Structure** for scalability
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- Node.js (v18+)
-- MongoDB Atlas account
-- Git
+- **Node.js** >= 18.0.0
+- **npm** >= 9.0.0
+- **MongoDB Atlas** account or local MongoDB
+- **Git**
 
-### Backend Setup
+### Installation
 
 1. **Clone the repository**
-   ```bash
-   git clone https://github.com/chaitanyadheeraj98/Npapup.git
-   cd Npapup/backend
-   ```
+```bash
+git clone https://github.com/chaitanyadheeraj98/NVPapup.git
+cd NVPapup
+```
 
 2. **Install dependencies**
-   ```bash
-   npm install
-   ```
+```bash
+npm install
+```
 
 3. **Environment Setup**
-   Create `.env` file in backend directory:
-   ```env
-   # Database
-   MONGODB_URI=your_mongodb_atlas_connection_string
-   
-   # JWT Secret
-   JWT_SECRET=your-super-secret-jwt-key-here
-   
-   # Server
-   PORT=5000
-   NODE_ENV=development
-   
-   # Frontend URL (for CORS)
-   FRONTEND_URL=http://localhost:3000
-   
-   # Security
-   BCRYPT_SALT_ROUNDS=12
-   ```
-
-4. **Start Development Server**
-   ```bash
-   npm run dev
-   ```
-
-5. **Verify Installation**
-   - Server: http://localhost:5000
-   - Health Check: http://localhost:5000/api/health
-   - Test Endpoint: http://localhost:5000/api/test
-
-### Frontend Setup (Coming Soon)
-
 ```bash
-cd frontend
-npm install
+# Create .env file in root directory
+cp .env.example .env
+```
+
+4. **Configure Environment Variables**
+```env
+# Database
+MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/papup-db
+
+# JWT Configuration
+JWT_SECRET=your-super-secret-jwt-key
+JWT_EXPIRES_IN=7d
+
+# Server Configuration
+PORT=5001
+NODE_ENV=development
+
+# CORS
+CORS_ORIGIN=http://localhost:3000
+```
+
+5. **Start Development Server**
+```bash
 npm run dev
 ```
 
+Server will start on `http://localhost:5001`
+
 ## 📡 API Endpoints
 
-### Health & Testing
-- `GET /api/health` - Server health check
-- `GET /api/test` - Basic connectivity test
+### Authentication Routes
 
-### Authentication (Ready for Integration)
-- `POST /api/auth/register` - User registration
-- `POST /api/auth/login` - User login
-- `GET /api/auth/profile` - Get user profile (Protected)
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/auth/register` | User registration | ❌ |
+| `POST` | `/api/auth/login` | User login | ❌ |
+| `GET` | `/api/auth/profile` | Get user profile | ✅ |
 
-## 🔧 Available Scripts
+### Health Check
 
-### Backend
-```bash
-npm run dev      # Start development server with auto-restart
-npm run build    # Compile TypeScript to JavaScript
-npm start        # Start production server
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/api/health` | Server health status |
+
+## 🔧 API Usage Examples
+
+### Register New User
+```http
+POST /api/auth/register
+Content-Type: application/json
+
+{
+  "name": "John Doe",
+  "email": "john@example.com", 
+  "password": "password123"
+}
 ```
 
-### Frontend
-```bash
-npm run dev      # Start Vite development server
-npm run build    # Build for production
-npm run preview  # Preview production build
-npm run lint     # Run ESLint
+**Response:**
+```json
+{
+  "success": true,
+  "message": "User registered successfully",
+  "data": {
+    "user": {
+      "_id": "...",
+      "name": "John Doe",
+      "email": "john@example.com",
+      "joinDate": "2024-01-01T00:00:00.000Z"
+    },
+    "token": "jwt-token-here"
+  }
+}
 ```
 
-## 🗃️ Database Schema
+### Login User
+```http
+POST /api/auth/login
+Content-Type: application/json
+
+{
+  "email": "john@example.com",
+  "password": "password123"
+}
+```
+
+### Get User Profile (Protected)
+```http
+GET /api/auth/profile
+Authorization: Bearer your-jwt-token
+```
+
+## 📁 Project Structure
+
+```
+NVPapup/
+├── src/
+│   ├── config/
+│   │   └── database.ts          # MongoDB connection
+│   ├── controllers/
+│   │   └── authController.ts    # Authentication logic
+│   ├── middleware/
+│   │   └── auth.ts              # JWT middleware
+│   ├── models/
+│   │   └── User.ts              # User model/schema
+│   ├── routes/
+│   │   ├── authRoutes.ts        # Auth routes
+│   │   └── index.ts             # Route aggregator
+│   ├── utils/
+│   │   └── jwt.ts               # JWT utilities
+│   └── server.ts                # Main server file
+├── .env                         # Environment variables
+├── .gitignore                   # Git ignore rules
+├── package.json                 # Dependencies
+├── tsconfig.json               # TypeScript config
+├── .eslintrc.json              # ESLint config
+└── README.md                   # This file
+```
+
+## 🛠️ Available Scripts
+
+```bash
+# Development
+npm run dev          # Start with nodemon + ts-node
+npm run build        # Compile TypeScript
+npm run start        # Start production server
+
+# Utilities
+npm run clean        # Clean dist folder
+npm run build:watch  # Build in watch mode
+```
+
+## 🔒 Security Features
+
+### Password Security
+- **bcrypt hashing** with salt rounds (12)
+- **Automatic hashing** in User model pre-save hook
+- **Password field exclusion** from queries by default
+
+### JWT Token Security
+- **7-day expiration** (configurable)
+- **Secret key** from environment variables
+- **Bearer token** authentication
+- **Automatic token verification** middleware
+
+### Input Validation
+- **Required field validation**
+- **Email format validation**
+- **Password length requirements** (minimum 6 characters)
+- **Data sanitization** (trim, lowercase email)
+
+## 🗄️ Database Schema
 
 ### User Model
 ```typescript
 {
-  name: String (required, 2-50 chars)
-  email: String (required, unique, validated)
-  password: String (required, hashed, min 6 chars)
-  avatar: String (default: '👤')
-  bio: String (max 500 chars)
-  joinDate: Date (auto-generated)
+  name: String (required),
+  email: String (required, unique, lowercase),
+  password: String (required, hashed),
+  avatar?: String (optional),
+  joinDate: Date (default: now),
   preferences: {
-    theme: 'light' | 'dark' | 'auto'
-    notifications: Boolean
-    privacy: 'private' | 'friends' | 'public'
-  }
-  interests: [String]
-  location: String
-  isOnline: Boolean
-  lastActive: Date
-  journalCount: Number
+    theme: 'light' | 'dark' | 'auto',
+    notifications: Boolean,
+    privacy: 'public' | 'private'
+  },
+  isOnline: Boolean (default: false),
+  lastActive: Date,
+  journalCount: Number (default: 0)
 }
 ```
 
-## 🔐 Security Features
+## 🚀 Deployment
 
-- ✅ JWT token-based authentication
-- ✅ Password hashing with bcrypt (12 rounds)
-- ✅ CORS configuration
-- ✅ Security headers with Helmet
-- ✅ Request rate limiting ready
-- ✅ Input validation and sanitization
-- ✅ Environment variable protection
+### Environment Variables for Production
+```env
+NODE_ENV=production
+MONGODB_URI=your-production-mongodb-uri
+JWT_SECRET=your-super-secure-jwt-secret
+PORT=5001
+CORS_ORIGIN=https://your-frontend-domain.com
+```
 
-## 🎯 Roadmap
+### Build for Production
+```bash
+npm run build
+npm start
+```
 
-### Version NV-0.0.1.0 (Next)
-- [ ] Activate authentication endpoints
-- [ ] Frontend React setup
-- [ ] Login/Register UI
-- [ ] JWT token management
+## 🧪 Testing
 
-### Version NV-0.1.0.0
-- [ ] Journal CRUD operations
-- [ ] Rich text editor
-- [ ] Image upload functionality
-- [ ] Search and filtering
+### Manual Testing with REST Client
+Use the included `test-api.http` file with VS Code REST Client extension.
 
-### Version NV-1.0.0.0 (Production)
-- [ ] Social features (friends, sharing)
-- [ ] Real-time notifications
-- [ ] Mobile responsive design
-- [ ] Production deployment
-- [ ] SSL/HTTPS configuration
+### Test Endpoints
+```bash
+# Health check
+curl http://localhost:5001/api/health
 
-## 🚦 Development Guidelines
+# Register user
+curl -X POST http://localhost:5001/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Test User","email":"test@example.com","password":"password123"}'
+```
 
-### Frontend (React + TypeScript + Vite)
+## 🛡️ Error Handling
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+The API returns consistent error responses:
 
-Currently, two official plugins are available:
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+```json
+{
+  "success": false,
+  "message": "Error description",
+  "error": "Detailed error info (development only)"
+}
+```
 
-### Code Quality
-- TypeScript for type safety
-- ESLint for code quality
-- Prettier for code formatting
-- Consistent naming conventions
+### Common HTTP Status Codes
+- `200` - Success
+- `201` - Created
+- `400` - Bad Request (validation errors)
+- `401` - Unauthorized (invalid credentials)
+- `409` - Conflict (user already exists)
+- `500` - Internal Server Error
+
+## 🔄 Version History
+
+### NV 0.0.0.1 (Current)
+- ✅ Initial authentication system
+- ✅ User registration and login
+- ✅ JWT token implementation
+- ✅ MongoDB integration
+- ✅ TypeScript configuration
+- ✅ Security middleware
+- ✅ Input validation
+- ✅ Error handling
 
 ## 🤝 Contributing
 
 1. Fork the repository
 2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes with version tag (`git commit -m 'NV-x.x.x.x: Add amazing feature'`)
+3. Commit changes (`git commit -m 'Add amazing feature'`)
 4. Push to branch (`git push origin feature/amazing-feature`)
 5. Open Pull Request
 
@@ -250,17 +308,29 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 **Chaitanya Dheeraj**
 - GitHub: [@chaitanyadheeraj98](https://github.com/chaitanyadheeraj98)
-- Project: [PAPUP](https://github.com/chaitanyadheeraj98/Npapup)
+- Repository: [NVPapup](https://github.com/chaitanyadheeraj98/NVPapup)
 
-## 🎉 Acknowledgments
+## 🆘 Support
 
-- Express.js community for excellent documentation
-- MongoDB team for Atlas cloud database
-- TypeScript team for type safety
-- Vite team for blazing fast build tool
-- React team for amazing UI framework
-- All open-source contributors
+For support and questions:
+1. Check existing [Issues](https://github.com/chaitanyadheeraj98/NVPapup/issues)
+2. Create new issue with detailed description
+3. Include error logs and environment details
+
+## 🔮 Roadmap
+
+### Upcoming Features (NV 0.0.0.2+)
+- [ ] Password reset functionality
+- [ ] Email verification
+- [ ] User profile updates
+- [ ] Journal/Note CRUD operations
+- [ ] File upload capabilities
+- [ ] Advanced user preferences
+- [ ] API rate limiting
+- [ ] Automated testing suite
 
 ---
 
-**Current Version: NV-0.0.0.1** | **Status: Backend Operational** | **Next: Authentication Integration**
+**⭐ Star this repository if you find it helpful!**
+
+*Built with ❤️ using Node.js, Express, TypeScript, and MongoDB*
