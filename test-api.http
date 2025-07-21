@@ -1,0 +1,18 @@
+### Delete Old User Test - Register FINAL USER
+POST http://localhost:5001/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Final Test User",
+  "email": "finaltest123@example.com",
+  "password": "password123"
+}
+
+### Login FINAL USER  
+POST http://localhost:5001/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "finaltest123@example.com",
+  "password": "password123"
+}
