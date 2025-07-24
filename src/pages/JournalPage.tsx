@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
+import axios from 'axios';
 
 interface JournalEntry {
-  id: string;
+  _id: string;
   title: string;
   content: string;
   date: string;
@@ -16,52 +17,31 @@ const JournalPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedMood, setSelectedMood] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'date' | 'mood' | 'title'>('date');
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Sample journal entries
-  const [journalEntries] = useState<JournalEntry[]>([
-    {
-      id: '1',
-      title: 'A Beautiful Morning',
-      content: 'Today was an amazing day. I woke up feeling grateful and energized. The sun was shining brightly through my window...',
-      date: '2024-07-15',
-      mood: 'happy',
-      tags: ['morning', 'gratitude', 'energy']
-    },
-    {
-      id: '2',
-      title: 'Reflecting on Growth',
-      content: 'Sometimes I think about how much I\'ve grown over the past year. The challenges have been difficult but...',
-      date: '2024-07-14',
-      mood: 'neutral',
-      tags: ['reflection', 'growth', 'challenges']
-    },
-    {
-      id: '3',
-      title: 'Exciting New Opportunities',
-      content: 'I just got news about a potential new opportunity at work. I\'m feeling both excited and nervous about what\'s ahead...',
-      date: '2024-07-13',
-      mood: 'excited',
-      tags: ['work', 'opportunity', 'future']
-    },
-    {
-      id: '4',
-      title: 'Dealing with Stress',
-      content: 'Today has been particularly challenging. I\'m feeling overwhelmed with everything on my plate...',
-      date: '2024-07-12',
-      mood: 'anxious',
-      tags: ['stress', 'overwhelmed', 'coping']
-    }
-  ]);
+  useEffect(() => {
+    const fetchJournals = async () => {
+      setLoading(true);
+      try {
+        const token = localStorage.getItem('papup_token');
+        const response = await axios.get('http://localhost:5001/api/journal', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setJournalEntries(response.data.data.journals || []);
+      } catch (error) {
+        console.error(error);
+        alert('Failed to fetch journals.');
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchJournals();
+  }, []);
 
   const handleLogout = () => navigate('/login');
-
-  const handleNewEntry = () => {
-    navigate('/new-entry');
-  };
-
-  const handleEntryClick = (entryId: string) => {
-    navigate(`/journal/${entryId}`);
-  };
+  const handleNewEntry = () => navigate('/new-entry');
+  const handleEntryClick = (entryId: string) => navigate(`/journal/${entryId}`);
 
   const getMoodEmoji = (mood: string) => {
     const moodMap = {
@@ -87,8 +67,8 @@ const JournalPage: React.FC = () => {
 
   const filteredEntries = journalEntries.filter(entry => {
     const matchesSearch = entry.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         entry.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         entry.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+      entry.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      entry.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
     const matchesMood = selectedMood === 'all' || entry.mood === selectedMood;
     return matchesSearch && matchesMood;
   });
@@ -199,11 +179,13 @@ const JournalPage: React.FC = () => {
 
           {/* Journal Entries */}
           <div className="grid gap-6">
-            {sortedEntries.length > 0 ? (
+            {loading ? (
+              <div className="text-center text-lg">Loading...</div>
+            ) : sortedEntries.length > 0 ? (
               sortedEntries.map((entry) => (
                 <div
-                  key={entry.id}
-                  onClick={() => handleEntryClick(entry.id)}
+                  key={entry._id}
+                  onClick={() => handleEntryClick(entry._id)}
                   className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6 cursor-pointer hover:shadow-3xl hover:scale-105 transition-all duration-300 group"
                 >
                   <div className="flex items-start justify-between mb-4">
@@ -212,10 +194,10 @@ const JournalPage: React.FC = () => {
                         {entry.title}
                       </h3>
                       <div className="flex items-center space-x-4 text-sm text-slate-500">
-                        <span>{new Date(entry.date).toLocaleDateString('en-US', { 
-                          year: 'numeric', 
-                          month: 'long', 
-                          day: 'numeric' 
+                        <span>{new Date(entry.date).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'long',
+                          day: 'numeric'
                         })}</span>
                         <div className="flex items-center space-x-1">
                           <span className="text-lg">{getMoodEmoji(entry.mood)}</span>

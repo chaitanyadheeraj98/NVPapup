@@ -1,3 +1,4 @@
+import axios, { AxiosError } from 'axios';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -110,18 +111,34 @@ const SignupPage = () => {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!validateForm()) return;
 
     setIsLoading(true);
-    
-    // Simulate API call
-    setTimeout(() => {
+
+    try {
+      const response = await axios.post(
+        'http://localhost:5001/api/auth/register',
+        {
+          name: formData.fullName,
+          email: formData.email,
+          password: formData.password
+        }
+      );
+      console.log(response.data); // Use response data if needed
+
       setIsLoading(false);
       alert('Account created successfully! Welcome to Papup!');
-      console.log('Account created for:', formData.fullName, formData.email);
-      navigate('/dashboard');
-    }, 2000);
+      navigate('/login');
+    } catch (error) {
+      setIsLoading(false);
+      const err = error as AxiosError<{ message: string }>;
+      if (err.response && err.response.data && err.response.data.message) {
+        alert(err.response.data.message);
+      } else {
+        alert('Signup failed. Please try again.');
+      }
+    }
   };
 
   const handleGoogleSignup = () => {

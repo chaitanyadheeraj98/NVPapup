@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios, { AxiosError } from 'axios'; // Add AxiosError here
 
 interface LoginFormData {
   email: string;
@@ -89,12 +90,32 @@ const LoginPage = () => {
 
     setIsLoading(true);
 
-    setTimeout(() => {
+    try {
+      const response = await axios.post(
+        'http://localhost:5001/api/auth/login',
+        {
+          email: formData.email,
+          password: formData.password
+        }
+      );
+
+      // Success: Save token and redirect
+      const { token, user } = response.data.data;
+      localStorage.setItem('papup_token', token);
+      localStorage.setItem('papup_user', JSON.stringify(user));
+
       setIsLoading(false);
-      alert('Login successful! Welcome to Papup Dashboard!');
-      console.log('Login successful with:', formData.email);
       navigate('/dashboard');
-    }, 1500);
+    } catch (error) {
+      setIsLoading(false);
+
+      const err = error as AxiosError<{ message: string }>;
+      if (err.response && err.response.data && err.response.data.message) {
+        alert(err.response.data.message);
+      } else {
+        alert('Login failed. Please try again.');
+      }
+    }
   };
 
   const handleGoogleLogin = () => {

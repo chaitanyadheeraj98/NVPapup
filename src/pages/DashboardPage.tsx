@@ -1,22 +1,87 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
+import axios from 'axios';
+
+interface ConversationMessage {
+  role: string;
+  content: string;
+}
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [chatInput, setChatInput] = useState('');
+  const [conversation, setConversation] = useState<ConversationMessage[]>(
+    [{ role: 'assistant', content: 'Hi! I am your AI journaling assistant. Let’s get started.' }]
+  );
+  const [loading, setLoading] = useState(false);
 
   const handleLogout = () => navigate('/login');
 
-  const handleSend = () => {
-    if (chatInput.trim()) {
-      console.log('Chat input:', chatInput);
-      setChatInput('');
+  const sendChatToAI = async (conversation: ConversationMessage[]) => {
+    const token = localStorage.getItem('papup_token');
+    const res = await axios.post(
+      'http://localhost:5001/api/ai/chat',
+      { conversation },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return res.data.aiMessage;
+  };
+
+  const summarizeConversation = async (conversation: ConversationMessage[]) => {
+    const token = localStorage.getItem('papup_token');
+    const res = await axios.post(
+      'http://localhost:5001/api/ai/summarize',
+      { conversation },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    return res.data.summary;
+  };
+
+  const saveJournalEntry = async (summary: string) => {
+    const token = localStorage.getItem('papup_token');
+    await axios.post(
+      'http://localhost:5001/api/journal',
+      {
+        title: 'AI Journal Entry',
+        content: summary,
+        mood: 'neutral',
+        tags: ['ai', 'summary'],
+        isPrivate: true
+      },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+  };
+
+  const handleSend = async () => {
+    if (!chatInput.trim()) return;
+    const updatedConversation = [
+      ...conversation,
+      { role: 'user', content: chatInput }
+    ];
+    setConversation(updatedConversation);
+    setChatInput('');
+    setLoading(true);
+    try {
+      const aiMessage = await sendChatToAI(updatedConversation);
+      setConversation([
+        ...updatedConversation,
+        { role: 'assistant', content: aiMessage }
+      ]);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const handlePapup = () => {
-    alert('Papup button clicked!');
+  const handlePapup = async () => {
+    setLoading(true);
+    try {
+      const summary = await summarizeConversation(conversation);
+      await saveJournalEntry(summary);
+      alert('Journal entry saved!');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleKeyPress = (e: React.KeyboardEvent) => {
@@ -74,7 +139,22 @@ const DashboardPage: React.FC = () => {
               </button>
             </div>
           </div>
-          {/* If you want to add messages below, just add more <div> elements here */}
+          {/* Conversation display */}
+          <div className="mb-6 max-w-2xl mx-auto w-full">
+            {conversation.map((msg, idx) => (
+              <div
+                key={idx}
+                className={`my-2 p-3 rounded-xl ${
+                  msg.role === 'user'
+                    ? 'bg-blue-100 text-right ml-24'
+                    : 'bg-purple-100 text-left mr-24'
+                }`}
+              >
+                <b>{msg.role === 'user' ? 'You' : 'AI'}:</b> {msg.content}
+              </div>
+            ))}
+            {loading && <div className="text-center text-slate-500">Loading...</div>}
+          </div>
         </div>
 
         {/* Chat Input Area - pinned to bottom, doesn't grow */}
