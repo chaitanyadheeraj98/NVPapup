@@ -5,6 +5,8 @@ import DashboardPage from './pages/DashboardPage';
 import ProfilePage from './pages/ProfilePage';
 import JournalPage from './pages/JournalPage';
 import PapsPage from './pages/PapsPage';
+import JournalDetailPage from './pages/JournalDetailPage';
+import EditJournalPage from './pages/EditJournalPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 
@@ -36,6 +38,22 @@ function App() {
           element={
             <ProtectedRoute>
               <JournalPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/journal/:id"
+          element={
+            <ProtectedRoute>
+              <JournalDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/journal/:id/edit"
+          element={
+            <ProtectedRoute>
+              <EditJournalPage />
             </ProtectedRoute>
           }
         />
