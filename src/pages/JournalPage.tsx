@@ -40,7 +40,7 @@ const JournalPage: React.FC = () => {
   }, []);
 
   const handleLogout = () => navigate('/login');
-  const handleNewEntry = () => navigate('/new-entry');
+  const handleNewEntry = () => navigate('/dashboard');
   const handleEntryClick = (entryId: string) => navigate(`/journal/${entryId}`);
 
   const getMoodEmoji = (mood: string) => {

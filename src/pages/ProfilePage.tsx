@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
+import axios from 'axios';
 
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const [isEditing, setIsEditing] = useState(false);
   const [profileData, setProfileData] = useState({
-    name: 'John Doe',
-    email: 'john.doe@example.com',
-    bio: 'Passionate about personal growth and mindful journaling. I enjoy exploring new ideas and reflecting on daily experiences.',
-    avatar: '👤',
-    joinDate: 'January 2024',
+    name: '',
+    email: '',
+    bio: '',
+    avatar: '',
+    joinDate: '',
     preferences: {
       theme: 'light',
       notifications: true,
@@ -18,17 +19,32 @@ const ProfilePage: React.FC = () => {
     }
   });
 
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const token = localStorage.getItem('papup_token');
+        const res = await axios.get('http://localhost:5001/api/user/profile', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        setProfileData(res.data);
+      } catch (error) {
+        console.error('Failed to fetch profile:', error);
+      }
+    };
+    fetchProfile();
+  }, []);
+
   const handleLogout = () => navigate('/login');
 
   const handleSave = () => {
     setIsEditing(false);
-    // Here you would typically save to a backend
+    // Save to backend here
     console.log('Profile updated:', profileData);
   };
 
   const handleInputChange = (field: string, value: string | boolean) => {
     if (field.includes('.')) {
-      const [, child] = field.split('.'); // Use underscore or empty slot to ignore parent
+      const [, child] = field.split('.');
       setProfileData(prev => ({
         ...prev,
         preferences: {
@@ -81,7 +97,7 @@ const ProfilePage: React.FC = () => {
                   <div className="w-3 h-3 bg-green-500 rounded-full" />
                   <span className="text-sm font-medium text-slate-600">Active</span>
                 </div>
-                <div className="text-sm text-slate-500">Member since {profileData.joinDate}</div>
+                <div className="text-sm text-slate-500">{profileData.joinDate && `Member since ${profileData.joinDate}`}</div>
               </div>
             </div>
 
@@ -161,7 +177,6 @@ const ProfilePage: React.FC = () => {
           {/* Preferences Section */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-8 max-w-2xl w-full mx-auto">
             <h2 className="text-2xl font-bold text-slate-800 mb-6">Preferences</h2>
-            
             <div className="space-y-6">
               {/* Theme Preference */}
               <div className="flex items-center justify-between">

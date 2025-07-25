@@ -131,10 +131,10 @@ const DashboardPage: React.FC = () => {
               </div>
             </div>
             <div className="flex space-x-3">
-              <button className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium py-2 px-4 rounded-xl transition-all duration-200 transform hover:scale-105">
+              <button className="flex-1 bg-white/50 backdrop-blur-sm border border-white/30 text-slate-700 hover:bg-white/70 font-medium py-2 px-4 rounded-xl transition-all duration-200" onClick={() => navigate('/journals')}>
                 Start Writing
               </button>
-              <button className="flex-1 bg-white/50 backdrop-blur-sm border border-white/30 text-slate-700 hover:bg-white/70 font-medium py-2 px-4 rounded-xl transition-all duration-200">
+              <button className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium py-2 px-4 rounded-xl transition-all duration-200 transform hover:scale-105" onClick={() => navigate('/journals')}>
                 View History
               </button>
             </div>
@@ -150,7 +150,7 @@ const DashboardPage: React.FC = () => {
                     : 'bg-purple-100 text-left mr-24'
                 }`}
               >
-                <b>{msg.role === 'user' ? 'You' : 'AI'}:</b> {msg.content}
+                <b>{msg.role === 'user' ? 'You' : 'Riya'}:</b> {msg.content}
               </div>
             ))}
             {loading && <div className="text-center text-slate-500">Loading...</div>}
@@ -191,7 +191,7 @@ const DashboardPage: React.FC = () => {
                     className="w-full px-6 py-4 bg-white/70 backdrop-blur-sm border border-white/30 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200 shadow-lg placeholder-slate-400"
                   />
                   <div className="absolute right-4 top-1/2 transform -translate-y-1/2 text-xs text-slate-400">
-                    Press Enter
+                    
                   </div>
                 </div>
                 <button
