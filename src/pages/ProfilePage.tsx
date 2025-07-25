@@ -178,23 +178,7 @@ const ProfilePage: React.FC = () => {
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-8 max-w-2xl w-full mx-auto">
             <h2 className="text-2xl font-bold text-slate-800 mb-6">Preferences</h2>
             <div className="space-y-6">
-              {/* Theme Preference */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-medium text-slate-700">Theme</h3>
-                  <p className="text-sm text-slate-500">Choose your preferred theme</p>
-                </div>
-                <select
-                  value={profileData.preferences.theme}
-                  onChange={(e) => handleInputChange('preferences.theme', e.target.value)}
-                  className="px-4 py-2 bg-white/70 backdrop-blur-sm border border-white/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200"
-                >
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                  <option value="auto">Auto</option>
-                </select>
-              </div>
-
+              
               {/* Notifications */}
               <div className="flex items-center justify-between">
                 <div>
@@ -213,23 +197,6 @@ const ProfilePage: React.FC = () => {
                     }`}
                   />
                 </button>
-              </div>
-
-              {/* Privacy */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="font-medium text-slate-700">Privacy</h3>
-                  <p className="text-sm text-slate-500">Journal visibility settings</p>
-                </div>
-                <select
-                  value={profileData.preferences.privacy}
-                  onChange={(e) => handleInputChange('preferences.privacy', e.target.value)}
-                  className="px-4 py-2 bg-white/70 backdrop-blur-sm border border-white/30 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200"
-                >
-                  <option value="private">Private</option>
-                  <option value="friends">Friends Only</option>
-                  <option value="public">Public</option>
-                </select>
               </div>
             </div>
           </div>
