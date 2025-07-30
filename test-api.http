@@ -164,3 +164,16 @@ Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODdmY
 ### Test filter combinations
 GET http://localhost:5001/api/journal?mood=productive&tag=pagination
 Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODdmYzk2ZjRiMGY2YTY0M2M1MDgzYjAiLCJlbWFpbCI6ImZyZXNodGVzdEBleGFtcGxlLmNvbSIsImlhdCI6MTc1MzIxMjYwNCwiZXhwIjoxNzUzODE3NDA0LCJhdWQiOiJwYXB1cC1mcm9udGVuZCIsImlzcyI6InBhcHVwLWJhY2tlbmQifQ.qTGUVZ3ch2sSOPEnvOGS6MOeMEibLt5JWRP7fOYIz-8
+
+### Get PapUser suggestions (Paps)
+GET http://localhost:5001/api/paps
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODdmYzk2ZjRiMGY2YTY0M2M1MDgzYjAiLCJlbWFpbCI6ImZyZXNodGVzdEBleGFtcGxlLmNvbSIsImlhdCI6MTc1MzkwMTc3NywiZXhwIjoxNzU0NTA2NTc3LCJhdWQiOiJwYXB1cC1mcm9udGVuZCIsImlzcyI6InBhcHVwLWJhY2tlbmQifQ.F0LS7Hd80JYKGekrX6RLCDwNVJr0X5tpTLeX6n6rnQc
+
+### Login user (get fresh token)
+POST http://localhost:5001/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "freshtest@example.com",
+  "password": "password123"
+}

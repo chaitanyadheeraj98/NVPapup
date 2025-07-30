@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 
 interface SidebarProps {
   onLogout: () => void;
@@ -7,6 +8,30 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
   const navigate = useNavigate();
+  const [profile, setProfile] = useState<{ name: string; email: string; avatar?: string }>({
+    name: '',
+    email: '',
+    avatar: '',
+  });
+
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const token = localStorage.getItem('papup_token');
+        const res = await axios.get('http://localhost:5001/api/user/profile', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        setProfile({
+          name: res.data.data.user.name,
+          email: res.data.data.user.email,
+          avatar: res.data.data.user.avatar,
+        });
+      } catch {
+        // Optionally handle error
+      }
+    };
+    fetchProfile();
+  }, []);
 
   const handleLogout = () => {
     alert("You have been logged out.");
@@ -77,7 +102,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
             </div>
             <span className="font-medium">Your Journals</span>
           </button>
-          
+
           <button 
             onClick={handlePapsClick}
             className="w-full text-left p-3 rounded-xl text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all duration-200 flex items-center space-x-3 group"
@@ -111,12 +136,20 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
       {/* User Profile & Logout */}
       <div className="p-4 border-t border-slate-700/50">
         <div className="flex items-center space-x-3 mb-3">
-          <div className="w-8 h-8 bg-gradient-to-r from-emerald-400 to-blue-500 rounded-full flex items-center justify-center">
-            <span className="text-xs font-bold">U</span>
-          </div>
+          {profile.avatar ? (
+            <img
+              src={profile.avatar}
+              alt={profile.name}
+              className="w-8 h-8 rounded-full object-cover"
+            />
+          ) : (
+            <div className="w-8 h-8 bg-gradient-to-r from-emerald-400 to-blue-500 rounded-full flex items-center justify-center">
+              <span className="text-xs font-bold">{profile.name ? profile.name.charAt(0) : 'U'}</span>
+            </div>
+          )}
           <div className="flex-1">
-            <p className="text-sm font-medium text-white">User Name</p>
-            <p className="text-xs text-slate-400">user@example.com</p>
+            <p className="text-sm font-medium text-white">{profile.name || 'Loading...'}</p>
+            <p className="text-xs text-slate-400">{profile.email || ''}</p>
           </div>
         </div>
         

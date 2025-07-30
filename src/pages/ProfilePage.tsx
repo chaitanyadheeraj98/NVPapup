@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
+import type { JournalEntry } from '../types.ts'; // Adjust path/type as needed
 
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
@@ -18,6 +19,11 @@ const ProfilePage: React.FC = () => {
       privacy: 'private'
     }
   });
+  const [journalStats, setJournalStats] = useState({
+    totalEntries: 0,
+    dayStreak: 0,
+    avgMood: 0,
+  });
 
   useEffect(() => {
     const fetchProfile = async () => {
@@ -32,6 +38,58 @@ const ProfilePage: React.FC = () => {
       }
     };
     fetchProfile();
+  }, []);
+
+  useEffect(() => {
+    // Fetch journal stats
+    const fetchJournalStats = async () => {
+      try {
+        const token = localStorage.getItem('papup_token');
+        const res = await axios.get('http://localhost:5001/api/journal', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const entries: JournalEntry[] = res.data.data.journals || [];
+
+        // Total Entries
+        const totalEntries = entries.length;
+
+        // Day Streak calculation
+        const dates = entries
+          .map(entry => new Date(entry.date).setHours(0, 0, 0, 0))
+          .sort((a, b) => b - a);
+        let streak = 0;
+        const current = new Date();
+        current.setHours(0, 0, 0, 0);
+        for (let i = 0; i < dates.length; i++) {
+          if (dates[i] === current.getTime()) {
+            streak++;
+            current.setDate(current.getDate() - 1);
+          } else if (dates[i] === current.getTime() - 86400000) {
+            streak++;
+            current.setDate(current.getDate() - 1);
+          } else {
+            break;
+          }
+        }
+
+        // Avg Mood calculation (assuming mood is a number 1-5 or similar)
+        let avgMood = 0;
+        if (entries.length > 0) {
+          const moodSum = entries.reduce((acc, entry) => acc + (typeof entry.mood === 'number' ? entry.mood : 0), 0);
+          avgMood = Math.round((moodSum / entries.length) * 20); // e.g. 1-5 scale to percent
+        }
+
+        setJournalStats({
+          totalEntries,
+          dayStreak: streak,
+          avgMood,
+        });
+      } catch (error) {
+        console.error('Failed to fetch journal stats:', error);
+      }
+    };
+
+    fetchJournalStats();
   }, []);
 
   const handleLogout = () => navigate('/login');
@@ -204,7 +262,6 @@ const ProfilePage: React.FC = () => {
           {/* Statistics Section */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-8 max-w-2xl w-full mx-auto">
             <h2 className="text-2xl font-bold text-slate-800 mb-6">Your Journey</h2>
-            
             <div className="grid grid-cols-3 gap-6">
               <div className="text-center">
                 <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center mx-auto mb-3">
@@ -212,7 +269,7 @@ const ProfilePage: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
-                <div className="text-2xl font-bold text-slate-800">47</div>
+                <div className="text-2xl font-bold text-slate-800">{journalStats.totalEntries}</div>
                 <div className="text-sm text-slate-500">Total Entries</div>
               </div>
               
@@ -222,7 +279,7 @@ const ProfilePage: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                   </svg>
                 </div>
-                <div className="text-2xl font-bold text-slate-800">23</div>
+                <div className="text-2xl font-bold text-slate-800">{journalStats.dayStreak}</div>
                 <div className="text-sm text-slate-500">Day Streak</div>
               </div>
               
@@ -232,7 +289,7 @@ const ProfilePage: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
                   </svg>
                 </div>
-                <div className="text-2xl font-bold text-slate-800">92%</div>
+                <div className="text-2xl font-bold text-slate-800">{journalStats.avgMood}%</div>
                 <div className="text-sm text-slate-500">Avg Mood</div>
               </div>
             </div>

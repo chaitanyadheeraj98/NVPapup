@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
 
 interface PapUser {
@@ -17,7 +18,6 @@ interface PapUser {
   mutualInterests: string[];
 }
 
-// Define at the top level or in a separate constants file
 const FILTER_OPTIONS = [
   { key: 'all', label: 'All' },
   { key: 'high-match', label: 'High Match' },
@@ -31,86 +31,31 @@ const PapsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('all');
+  const [papSuggestions, setPapSuggestions] = useState<PapUser[]>([]);
+  const [loading, setLoading] = useState(true);
 
-  // Sample pap suggestions
-  const [papSuggestions] = useState<PapUser[]>([
-    {
-      id: '1',
-      name: 'Sarah Chen',
-      avatar: '👩‍💻',
-      bio: 'Love journaling about personal growth and mindfulness. Always looking to connect with like-minded people!',
-      interests: ['mindfulness', 'growth', 'reading', 'yoga'],
-      recentMoods: ['happy', 'neutral', 'excited'],
-      journalCount: 89,
-      matchPercentage: 94,
-      isOnline: true,
-      location: 'San Francisco, CA',
-      joinedDate: '2024-01-15',
-      mutualInterests: ['mindfulness', 'growth', 'reading']
-    },
-    {
-      id: '2',
-      name: 'Alex Thompson',
-      avatar: '🧑‍🎨',
-      bio: 'Creative soul who finds peace in writing and reflection. Passionate about mental health awareness.',
-      interests: ['creativity', 'mental health', 'art', 'reflection'],
-      recentMoods: ['excited', 'happy', 'neutral'],
-      journalCount: 67,
-      matchPercentage: 87,
-      isOnline: false,
-      location: 'Austin, TX',
-      joinedDate: '2024-02-20',
-      mutualInterests: ['reflection', 'mental health']
-    },
-    {
-      id: '3',
-      name: 'Maya Patel',
-      avatar: '🌸',
-      bio: 'Wellness enthusiast sharing my journey of self-discovery through journaling and meditation.',
-      interests: ['wellness', 'meditation', 'self-discovery', 'nature'],
-      recentMoods: ['happy', 'excited', 'happy'],
-      journalCount: 134,
-      matchPercentage: 82,
-      isOnline: true,
-      location: 'Seattle, WA',
-      joinedDate: '2023-11-10',
-      mutualInterests: ['meditation', 'self-discovery']
-    },
-    {
-      id: '4',
-      name: 'Jordan Kim',
-      avatar: '🎭',
-      bio: 'Theater performer exploring emotions through writing. Love connecting with fellow journalers!',
-      interests: ['performing arts', 'emotions', 'storytelling', 'creativity'],
-      recentMoods: ['excited', 'neutral', 'anxious'],
-      journalCount: 45,
-      matchPercentage: 78,
-      isOnline: true,
-      location: 'New York, NY',
-      joinedDate: '2024-04-05',
-      mutualInterests: ['emotions', 'creativity']
-    },
-    {
-      id: '5',
-      name: 'Riley Brooks',
-      avatar: '🌟',
-      bio: 'New to journaling but loving the journey! Excited to meet others on similar paths.',
-      interests: ['learning', 'growth', 'adventure', 'positivity'],
-      recentMoods: ['excited', 'happy', 'excited'],
-      journalCount: 12,
-      matchPercentage: 71,
-      isOnline: false,
-      location: 'Denver, CO',
-      joinedDate: '2024-06-15',
-      mutualInterests: ['growth', 'positivity']
-    }
-  ]);
+  useEffect(() => {
+    const fetchPaps = async () => {
+      try {
+        const token = localStorage.getItem('papup_token');
+        const res = await axios.get('http://localhost:5001/api/paps', {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        // Only keep users with a matchPercentage > 0
+        setPapSuggestions(res.data.data.paps.filter((p: PapUser) => p.matchPercentage > 0));
+      } catch (error) {
+        console.error('Failed to fetch paps:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchPaps();
+  }, []);
 
   const handleLogout = () => navigate('/login');
 
   const handleConnectWithPap = (papId: string) => {
     console.log('Connecting with pap:', papId);
-    // Here you would implement the connection logic
     alert('Connection request sent!');
   };
 
@@ -187,7 +132,12 @@ const PapsPage: React.FC = () => {
                 <div className="text-sm text-slate-500">Online Now</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">{Math.round(papSuggestions.reduce((acc, p) => acc + p.matchPercentage, 0) / papSuggestions.length)}%</div>
+                <div className="text-3xl font-bold text-slate-800">
+                  {papSuggestions.length > 0
+                    ? Math.round(papSuggestions.reduce((acc, p) => acc + p.matchPercentage, 0) / papSuggestions.length)
+                    : 0
+                  }%
+                </div>
                 <div className="text-sm text-slate-500">Avg Match</div>
               </div>
             </div>
@@ -233,7 +183,9 @@ const PapsPage: React.FC = () => {
 
           {/* Paps Grid */}
           <div className="grid md:grid-cols-2 gap-6">
-            {filteredPaps.length > 0 ? (
+            {loading ? (
+              <div className="col-span-2 text-center text-lg text-slate-500 py-12">Loading...</div>
+            ) : filteredPaps.length > 0 ? (
               filteredPaps.map((pap) => (
                 <div
                   key={pap.id}

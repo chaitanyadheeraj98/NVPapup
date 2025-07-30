@@ -20,6 +20,10 @@ const JournalPage: React.FC = () => {
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
+  // New state for stats
+  const [dayStreak, setDayStreak] = useState(0);
+  const [totalWords, setTotalWords] = useState(0);
+
   useEffect(() => {
     const fetchJournals = async () => {
       setLoading(true);
@@ -28,7 +32,39 @@ const JournalPage: React.FC = () => {
         const response = await axios.get('http://localhost:5001/api/journal', {
           headers: { Authorization: `Bearer ${token}` }
         });
-        setJournalEntries(response.data.data.journals || []);
+        const entries = response.data.data.journals || [];
+        setJournalEntries(entries);
+
+        // Calculate day streak
+        const dates = entries
+          .map((entry: JournalEntry) => new Date(entry.date).setHours(0, 0, 0, 0))
+          .sort((a: number, b: number) => b - a);
+
+        let streak = 0;
+        const current = new Date();
+        current.setHours(0, 0, 0, 0);
+
+        for (let i = 0; i < dates.length; i++) {
+          if (dates[i] === current.getTime()) {
+            streak++;
+            current.setDate(current.getDate() - 1);
+          } else if (dates[i] === current.getTime() - 86400000) {
+            streak++;
+            current.setDate(current.getDate() - 1);
+          } else {
+            break;
+          }
+        }
+        setDayStreak(streak);
+
+        // Calculate total words
+        const words = entries.reduce(
+          (acc: number, entry: JournalEntry) =>
+            acc + (entry.content ? entry.content.split(/\s+/).filter(Boolean).length : 0),
+          0
+        );
+        setTotalWords(words);
+
       } catch (error) {
         console.error(error);
         alert('Failed to fetch journals.');
@@ -117,11 +153,11 @@ const JournalPage: React.FC = () => {
                 <div className="text-sm text-slate-500">Total Entries</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">23</div>
+                <div className="text-3xl font-bold text-slate-800">{dayStreak}</div>
                 <div className="text-sm text-slate-500">Day Streak</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">4.2k</div>
+                <div className="text-3xl font-bold text-slate-800">{totalWords.toLocaleString()}</div>
                 <div className="text-sm text-slate-500">Total Words</div>
               </div>
             </div>
