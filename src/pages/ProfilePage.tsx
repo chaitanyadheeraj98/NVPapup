@@ -32,7 +32,16 @@ const ProfilePage: React.FC = () => {
         const res = await axios.get('http://localhost:5001/api/user/profile', {
           headers: { Authorization: `Bearer ${token}` }
         });
-        setProfileData(res.data);
+        // Adjust this line based on your actual API response:
+        const user = res.data.data?.user || res.data.user || res.data;
+        setProfileData({
+          ...user,
+          preferences: user.preferences || {
+            theme: 'light',
+            notifications: true,
+            privacy: 'private'
+          }
+        });
       } catch (error) {
         console.error('Failed to fetch profile:', error);
       }
@@ -163,9 +172,11 @@ const ProfilePage: React.FC = () => {
             <div className="space-y-6">
               {/* Name Field */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Full Name</label>
+                <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-2">Full Name</label>
                 {isEditing ? (
                   <input
+                    id="profile-name"
+                    name="name"
                     type="text"
                     value={profileData.name}
                     onChange={(e) => handleInputChange('name', e.target.value)}
@@ -180,9 +191,11 @@ const ProfilePage: React.FC = () => {
 
               {/* Email Field */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
+                <label htmlFor="profile-email" className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
                 {isEditing ? (
                   <input
+                    id="profile-email"
+                    name="email"
                     type="email"
                     value={profileData.email}
                     onChange={(e) => handleInputChange('email', e.target.value)}
@@ -197,9 +210,11 @@ const ProfilePage: React.FC = () => {
 
               {/* Bio Field */}
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Bio</label>
+                <label htmlFor="profile-bio" className="block text-sm font-medium text-slate-700 mb-2">Bio</label>
                 {isEditing ? (
                   <textarea
+                    id="profile-bio"
+                    name="bio"
                     value={profileData.bio}
                     onChange={(e) => handleInputChange('bio', e.target.value)}
                     rows={4}
@@ -244,14 +259,17 @@ const ProfilePage: React.FC = () => {
                   <p className="text-sm text-slate-500">Receive email notifications</p>
                 </div>
                 <button
-                  onClick={() => handleInputChange('preferences.notifications', !profileData.preferences.notifications)}
+                  id="profile-notifications"
+                  name="notifications"
+                  onClick={() => handleInputChange('preferences.notifications', !profileData.preferences?.notifications)}
                   className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                    profileData.preferences.notifications ? 'bg-blue-600' : 'bg-gray-200'
+                    profileData.preferences?.notifications ? 'bg-blue-600' : 'bg-gray-200'
                   }`}
+                  aria-pressed={profileData.preferences?.notifications}
                 >
                   <span
                     className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                      profileData.preferences.notifications ? 'translate-x-6' : 'translate-x-1'
+                      profileData.preferences?.notifications ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   />
                 </button>

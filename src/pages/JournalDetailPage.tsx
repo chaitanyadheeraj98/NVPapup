@@ -21,25 +21,29 @@ const moodMap: Record<string, { emoji: string; color: string }> = {
   anxious:  { emoji: '😰', color: 'from-red-400 to-red-700' },
 };
 
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api';
+
 const JournalDetailPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const [journal, setJournal] = useState<JournalEntry | null>(null);
   const [loading, setLoading] = useState(true);
   const [privacy, setPrivacy] = useState<'private' | 'friends' | 'public'>('private');
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const fetchJournal = async () => {
       setLoading(true);
+      setError(null);
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`http://localhost:5001/api/journal/${id}`, {
+        const res = await axios.get(`${API_BASE_URL}/journal/${id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setJournal(res.data.data.journal);
         setPrivacy(res.data.data.journal.privacy || 'private');
       } catch {
-        alert('Failed to fetch journal.');
+        setError('Failed to fetch journal.');
       } finally {
         setLoading(false);
       }
@@ -50,35 +54,32 @@ const JournalDetailPage: React.FC = () => {
   const handleEdit = () => navigate(`/journal/${id}/edit`);
   const handleDelete = async () => {
     if (!window.confirm('Are you sure you want to delete this journal?')) return;
+    setError(null);
     try {
       const token = localStorage.getItem('papup_token');
-      await axios.delete(`http://localhost:5001/api/journal/${id}`, {
+      await axios.delete(`${API_BASE_URL}/journal/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       navigate('/journals');
     } catch {
-      alert('Failed to delete journal.');
+      setError('Failed to delete journal.');
     }
   };
 
   const handlePrivacyChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
     const newPrivacy = e.target.value as 'private' | 'friends' | 'public';
+    const prevPrivacy = privacy;
     setPrivacy(newPrivacy);
+    setError(null);
     try {
       const token = localStorage.getItem('papup_token');
-      await axios.put(`http://localhost:5001/api/journal/${id}`, { privacy: newPrivacy }, {
+      await axios.put(`${API_BASE_URL}/journal/${id}`, { privacy: newPrivacy }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setJournal(journal => journal ? { ...journal, privacy: newPrivacy } : journal);
-
-      // If set to public, redirect to FeedsPage after a short delay
-      if (newPrivacy === 'public') {
-        setTimeout(() => {
-          navigate('/feeds'); // or '/feeds' if that's your route
-        }, 800); // Optional: short delay for UX
-      }
     } catch {
-      alert('Failed to update privacy.');
+      setPrivacy(prevPrivacy); // revert on error
+      setError('Failed to update privacy.');
     }
   };
 
@@ -120,6 +121,13 @@ const JournalDetailPage: React.FC = () => {
 
           <div className="relative z-10">
 
+            {/* Error Message */}
+            {error && (
+              <div className="mb-4 text-center text-red-500 bg-red-100 border border-red-200 rounded-lg px-4 py-2">
+                {error}
+              </div>
+            )}
+
             {/* DATE and MOOD ROW */}
             <div className="flex items-center justify-between mb-3">
               <div className="text-slate-400 text-xs">{new Date(journal.date).toLocaleString()}</div>
@@ -151,13 +159,17 @@ const JournalDetailPage: React.FC = () => {
             <div className="mb-8 flex items-center justify-center">
               <div className="w-full max-w-md bg-slate-50/70 border border-slate-200 rounded-xl p-3 shadow-inner flex items-center justify-between">
                 <div>
-                  <div className="font-medium text-slate-700">Privacy</div>
+                  <label htmlFor="privacy-select" className="font-medium text-slate-700 block">
+                    Privacy
+                  </label>
                   <div className="text-xs text-slate-500">Who can see this journal?</div>
                 </div>
                 <select
+                  id="privacy-select"
                   value={privacy}
                   onChange={handlePrivacyChange}
                   className="px-4 py-2 bg-white/80 backdrop-blur border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-400/20 focus:border-blue-400 transition-all duration-200"
+                  aria-label="Select journal privacy"
                 >
                   <option value="private">🔒 Private</option>
                   <option value="friends">👥 Friends Only</option>

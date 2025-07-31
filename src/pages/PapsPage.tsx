@@ -35,21 +35,22 @@ const PapsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchPaps = async () => {
+    const fetchMatches = async () => {
       try {
+        setLoading(true);
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get('http://localhost:5001/api/paps', {
+        const res = await axios.get('http://localhost:5001/api/matchmaking', {
           headers: { Authorization: `Bearer ${token}` }
         });
         // Only keep users with a matchPercentage > 0
-        setPapSuggestions(res.data.data.paps.filter((p: PapUser) => p.matchPercentage > 0));
+        setPapSuggestions(res.data.matches.filter((p: PapUser) => p.matchPercentage > 0));
       } catch (error) {
-        console.error('Failed to fetch paps:', error);
+        console.error('Failed to fetch matches:', error);
       } finally {
         setLoading(false);
       }
     };
-    fetchPaps();
+    fetchMatches();
   }, []);
 
   const handleLogout = () => navigate('/login');
