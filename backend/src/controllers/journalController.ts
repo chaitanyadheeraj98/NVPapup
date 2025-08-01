@@ -1,0 +1,219 @@
+import { Request, Response } from 'express';
+import mongoose from 'mongoose';
+import Journal from '../models/Journal';
+import User from '../models/User';
+
+// Helper to check for valid MongoDB ObjectId
+function isValidObjectId(id: string | undefined): boolean {
+  return !!id && mongoose.Types.ObjectId.isValid(id);
+}
+
+// Get all journal entries for user
+export const getJournals = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    const { page = 1, limit = 10, tag, mood } = req.query;
+
+    // Build filter
+    const filter: Record<string, unknown> = { userId };
+    if (tag) filter.tags = { $in: [tag] };
+    if (mood) filter.mood = mood;
+
+    const journals = await Journal.find(filter)
+      .sort({ date: -1 })
+      .limit(Number(limit) * Number(page))
+      .skip((Number(page) - 1) * Number(limit))
+      .select('-__v');
+
+    const total = await Journal.countDocuments(filter);
+
+    res.json({
+      success: true,
+      data: {
+        journals,
+        pagination: {
+          page: Number(page),
+          limit: Number(limit),
+          total,
+          pages: Math.ceil(total / Number(limit))
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error('Get journals error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error fetching journals'
+    });
+  }
+};
+
+// Create new journal entry
+export const createJournal = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    const { title, content, mood, tags, isPrivate } = req.body;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+
+    // Validation
+    if (!title || !content) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title and content are required'
+      });
+    }
+
+    const journal = new Journal({
+      userId,
+      title,
+      content,
+      mood,
+      tags: Array.isArray(tags) ? tags : [],
+      isPrivate: isPrivate !== undefined ? isPrivate : true
+    });
+
+    await journal.save();
+
+    // Update user's journal count
+    await User.findByIdAndUpdate(userId, {
+      $inc: { journalCount: 1 }
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Journal entry created successfully',
+      data: { journal }
+    });
+
+  } catch (error) {
+    console.error('Create journal error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error creating journal entry'
+    });
+  }
+};
+
+// Get single journal entry
+export const getJournal = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    const userId = req.user?.id;
+    const { id } = req.params;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
+    }
+
+    const journal = await Journal.findOne({
+      _id: id,
+      userId
+    }).select('-__v').lean();
+
+    if (!journal) {
+      return res.status(404).json({ success: false, message: 'Journal not found' });
+    }
+    res.json({ success: true, data: { journal } });
+  } catch (error) {
+    console.error('Get journal error:', error);
+    res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+// Update journal entry
+export const updateJournal = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    const { id } = req.params;
+    const { title, content, mood, tags, isPrivate } = req.body;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
+    }
+
+    const journal = await Journal.findOneAndUpdate(
+      { _id: id, userId },
+      {
+        ...(title && { title }),
+        ...(content && { content }),
+        ...(mood && { mood }),
+        ...(tags && { tags: Array.isArray(tags) ? tags : [] }),
+        ...(isPrivate !== undefined && { isPrivate })
+      },
+      { new: true, runValidators: true }
+    ).select('-__v');
+
+    if (!journal) {
+      return res.status(404).json({
+        success: false,
+        message: 'Journal entry not found'
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'Journal entry updated successfully',
+      data: { journal }
+    });
+
+  } catch (error) {
+    console.error('Update journal error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error updating journal entry'
+    });
+  }
+};
+
+// Delete journal entry
+export const deleteJournal = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    const { id } = req.params;
+    const userId = req.user?.id;
+
+    if (!userId) {
+      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    }
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
+    }
+
+    const journal = await Journal.findOneAndDelete({ _id: id, userId });
+
+    if (!journal) {
+      return res.status(404).json({
+        success: false,
+        message: 'Journal entry not found'
+      });
+    }
+
+    // Update user's journal count
+    await User.findByIdAndUpdate(userId, {
+      $inc: { journalCount: -1 }
+    });
+
+    res.json({
+      success: true,
+      message: 'Journal entry deleted successfully'
+    });
+
+  } catch (error) {
+    console.error('Delete journal error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Server error deleting journal entry'
+    });
+  }
+};
