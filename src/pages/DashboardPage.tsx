@@ -3,10 +3,79 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
 
+// Mood options for selection
+const MOOD_OPTIONS = [
+  { value: 'happy', label: 'Happy', emoji: '😊' },
+  { value: 'sad', label: 'Sad', emoji: '😢' },
+  { value: 'neutral', label: 'Neutral', emoji: '😐' },
+  { value: 'excited', label: 'Excited', emoji: '🤩' },
+  { value: 'anxious', label: 'Anxious', emoji: '😰' },
+];
+
 interface ConversationMessage {
   role: string;
   content: string;
 }
+
+// Modal component for mood selection
+const MoodModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onSelect: (mood: string) => void;
+  summary: string;
+}> = ({ open, onClose, onSelect, summary }) => {
+  const [selectedMood, setSelectedMood] = useState<string | null>(null);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
+      <div className="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full text-center relative">
+        <button
+          className="absolute top-4 right-4 text-slate-400 hover:text-slate-600 text-xl"
+          onClick={onClose}
+          aria-label="Close"
+        >
+          ×
+        </button>
+        <h3 className="text-2xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+          Select Your Mood
+        </h3>
+        <p className="mb-6 text-slate-600">How did this journal entry make you feel?</p>
+        <div className="flex justify-center space-x-4 mb-6">
+          {MOOD_OPTIONS.map((mood) => (
+            <button
+              key={mood.value}
+              className={`flex flex-col items-center px-4 py-2 rounded-xl border transition-all duration-200
+                ${selectedMood === mood.value
+                  ? 'bg-blue-100 border-blue-400 scale-105'
+                  : 'bg-white border-slate-200 hover:bg-slate-50'
+                }`}
+              onClick={() => setSelectedMood(mood.value)}
+            >
+              <span className="text-3xl mb-1">{mood.emoji}</span>
+              <span className="text-sm font-medium">{mood.label}</span>
+            </button>
+          ))}
+        </div>
+        <button
+          className={`w-full py-3 rounded-xl font-semibold transition-all duration-200
+            ${selectedMood
+              ? 'bg-gradient-to-r from-blue-600 to-purple-600 text-white hover:from-blue-700 hover:to-purple-700'
+              : 'bg-slate-200 text-slate-500 cursor-not-allowed'
+            }`}
+          disabled={!selectedMood}
+          onClick={() => selectedMood && onSelect(selectedMood)}
+        >
+          Confirm Mood & Save
+        </button>
+        <div className="mt-6 text-left text-xs text-slate-400 bg-slate-50 rounded-xl p-3">
+          <b>Summary:</b> {summary}
+        </div>
+      </div>
+    </div>
+  );
+};
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
@@ -15,6 +84,10 @@ const DashboardPage: React.FC = () => {
     [{ role: 'assistant', content: 'Hi! I am your AI journaling assistant. Let’s get started.' }]
   );
   const [loading, setLoading] = useState(false);
+
+  // Modal state
+  const [moodModalOpen, setMoodModalOpen] = useState(false);
+  const [pendingSummary, setPendingSummary] = useState<string | null>(null);
 
   const handleLogout = () => navigate('/login');
 
@@ -38,14 +111,15 @@ const DashboardPage: React.FC = () => {
     return res.data.summary;
   };
 
-  const saveJournalEntry = async (summary: string) => {
+  // Save journal entry with selected mood
+  const saveJournalEntry = async (summary: string, mood: string) => {
     const token = localStorage.getItem('papup_token');
     await axios.post(
       'http://localhost:5001/api/journal',
       {
         title: 'AI Journal Entry',
         content: summary,
-        mood: 'neutral',
+        mood,
         tags: ['ai', 'summary'],
         isPrivate: true
       },
@@ -73,12 +147,27 @@ const DashboardPage: React.FC = () => {
     }
   };
 
+  // When Papup is clicked, summarize and open mood modal
   const handlePapup = async () => {
     setLoading(true);
     try {
       const summary = await summarizeConversation(conversation);
-      await saveJournalEntry(summary);
+      setPendingSummary(summary);
+      setMoodModalOpen(true); // Open modal for mood selection
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handler for confirming mood selection and saving entry
+  const handleMoodConfirm = async (mood: string) => {
+    if (!pendingSummary) return;
+    setLoading(true);
+    try {
+      await saveJournalEntry(pendingSummary, mood);
       alert('Journal entry saved!');
+      setMoodModalOpen(false);
+      setPendingSummary(null);
     } finally {
       setLoading(false);
     }
@@ -92,6 +181,14 @@ const DashboardPage: React.FC = () => {
 
   return (
     <DashboardLayout onLogout={handleLogout}>
+      {/* Mood selection modal */}
+      <MoodModal
+        open={moodModalOpen}
+        onClose={() => { setMoodModalOpen(false); setPendingSummary(null); }}
+        onSelect={handleMoodConfirm}
+        summary={pendingSummary || ''}
+      />
+
       {/* This container stretches and allows content to scroll down */}
       <div className="flex-1 min-h-0 flex flex-col">
         {/* Scrollable content area: starts at top, grows downward */}
