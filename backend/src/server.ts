@@ -5,8 +5,11 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import winston from 'winston';
 import mongoose from 'mongoose';
+import http from 'http';
+import { Server as SocketIOServer } from 'socket.io';
 import connectDatabase from './config/database';
 import apiRoutes from './routes/index';
+import ChatMessage from './models/ChatMessage';
 
 dotenv.config();
 
@@ -22,8 +25,16 @@ const logger = winston.createLogger({
   ),
   transports: [
     new winston.transports.Console()
-    // You can add file transports or other transports here
   ]
+});
+
+// Create HTTP server and Socket.IO server
+const server = http.createServer(app);
+const io = new SocketIOServer(server, {
+  cors: {
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true,
+  }
 });
 
 // Connect to MongoDB
@@ -54,7 +65,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
 // Health check endpoint with real-time DB status
 app.get('/api/health', async (req, res) => {
-  let dbStatus = 'U nknown';
+  let dbStatus = 'Unknown';
   try {
     const db = mongoose.connection.db;
     if (db) {
@@ -102,7 +113,33 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
   });
 });
 
-app.listen(PORT, () => {
+// --- Socket.IO Chat Events ---
+io.on('connection', (socket) => {
+  logger.info(`Socket connected: ${socket.id}`);
+
+  socket.on('joinChat', (chatKey) => {
+    socket.join(chatKey);
+    logger.info(`Socket ${socket.id} joined chat: ${chatKey}`);
+  });
+
+  socket.on('sendMessage', async (data) => {
+    try {
+      const { chatKey, sender, text } = data;
+      const message = new ChatMessage({ chatKey, sender, text });
+      await message.save();
+      io.to(chatKey).emit('newMessage', message);
+    } catch (err) {
+      logger.error('Socket sendMessage error:', err);
+    }
+  });
+
+  socket.on('disconnect', () => {
+    logger.info(`Socket disconnected: ${socket.id}`);
+  });
+});
+
+// Start server with Socket.IO
+server.listen(PORT, () => {
   logger.info(`🚀 Server running on http://localhost:${PORT}`);
   logger.info(`📱 Frontend expected at: ${process.env.FRONTEND_URL}`);
   logger.info(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);

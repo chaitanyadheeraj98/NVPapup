@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { verifyToken, JWTPayload } from '../utils/jwt';
 import User, { IUser } from '../models/User';
 
-// Proper module declaration augmentation
+// Extend Express Request type to include user
 declare module 'express-serve-static-core' {
   interface Request {
     user?: IUser;
@@ -23,6 +23,7 @@ function extractToken(authHeader?: string): string | null {
   return null;
 }
 
+// Strict authentication middleware
 export const authenticateToken = async (
   req: Request,
   res: Response,
@@ -89,6 +90,7 @@ export const authenticateToken = async (
   }
 };
 
+// Optional authentication middleware
 export const optionalAuth = async (
   req: Request,
   res: Response,

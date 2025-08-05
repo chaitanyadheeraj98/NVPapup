@@ -1,10 +1,11 @@
 import { Router } from 'express';
 import authRoutes from './authRoutes';
-import journalRoutes from './journalRoutes';  // ← Uncomment this line
+import journalRoutes from './journalRoutes';
 import aiRoutes from './aiRoutes';
-import userRoutes from './userRoutes'; // Add this import
+import userRoutes from './userRoutes';
 import papsRoutes from './papsRoutes';
 import matchmakingRoutes from './matchmakingRoutes';
+import chatRoutes from './chatRoutes'; // <-- Add this import
 
 const router = Router();
 
@@ -21,11 +22,12 @@ router.get('/health', (req, res) => {
 
 // API Routes
 router.use('/auth', authRoutes);
-router.use('/journal', journalRoutes);  // ← Uncomment this line
+router.use('/journal', journalRoutes);
 router.use('/ai', aiRoutes);
-router.use('/user', userRoutes); // Add this line to register user routes
+router.use('/user', userRoutes);
 router.use('/paps', papsRoutes);
 router.use('/matchmaking', matchmakingRoutes);
+router.use('/chat', chatRoutes); // <-- Register chat routes
 
 // 404 handler for unmatched API routes
 router.use('*', (req, res) => {

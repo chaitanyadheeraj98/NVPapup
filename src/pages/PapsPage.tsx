@@ -56,8 +56,8 @@ const PapsPage: React.FC = () => {
   const handleLogout = () => navigate('/login');
 
   const handleConnectWithPap = (papId: string) => {
-    console.log('Connecting with pap:', papId);
-    alert('Connection request sent!');
+    // Navigate to chat messenger page for this pap
+    navigate(`/chat/${papId}`);
   };
 
   const handleViewProfile = (papId: string) => {
@@ -184,6 +184,74 @@ const PapsPage: React.FC = () => {
 
           {/* Paps Grid */}
           <div className="grid md:grid-cols-2 gap-6">
+            {/* Placeholder card for demo */}
+            <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6 hover:shadow-3xl hover:scale-105 transition-all duration-300 group">
+              {/* Header */}
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex items-center space-x-4">
+                  <div className="relative">
+                    <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-2xl border-4 border-white/30">
+                      {/* Fake avatar emoji */}
+                      🦄
+                    </div>
+                    <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-green-500 rounded-full border-2 border-white animate-pulse" />
+                  </div>
+                  <div>
+                    <h3 className="text-xl font-bold text-slate-800">Alex Demo</h3>
+                    <p className="text-sm text-slate-500">Wonderland</p>
+                    <div className="flex items-center space-x-1 mt-1">
+                      <span className="text-sm">😊</span>
+                      <span className="text-sm">🤩</span>
+                      <span className="text-sm">😐</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="inline-flex items-center px-3 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600 text-white text-sm font-bold">
+                    92% match
+                  </div>
+                </div>
+              </div>
+              {/* Bio */}
+              <p className="text-slate-600 mb-4 line-clamp-2">
+                Adventurer, dreamer, and passionate journaler. Loves hiking, coding, and discovering new coffee shops.
+              </p>
+              {/* Mutual Interests */}
+              <div className="mb-4">
+                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Mutual Interests</p>
+                <div className="flex flex-wrap gap-2">
+                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
+                    Hiking
+                  </span>
+                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
+                    Coding
+                  </span>
+                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
+                    Coffee
+                  </span>
+                </div>
+              </div>
+              {/* Stats */}
+              <div className="flex items-center justify-between text-sm text-slate-500 mb-4">
+                <span>27 journal entries</span>
+                <span>Joined Jun 2024</span>
+              </div>
+              {/* Actions */}
+              <div className="flex gap-3">
+                <button
+                  className="flex-1 px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
+                  disabled
+                >
+                  View Profile
+                </button>
+                <button
+                  onClick={() => handleConnectWithPap('demo')}
+                  className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-105"
+                >
+                  Connect
+                </button>
+              </div>
+            </div>
             {loading ? (
               <div className="col-span-2 text-center text-lg text-slate-500 py-12">Loading...</div>
             ) : filteredPaps.length > 0 ? (

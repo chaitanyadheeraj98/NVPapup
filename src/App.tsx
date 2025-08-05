@@ -9,6 +9,7 @@ import JournalDetailPage from './pages/JournalDetailPage';
 import EditJournalPage from './pages/EditJournalPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
+import ChatPage from './pages/ChatPage';
 
 function App() {
   return (
@@ -64,6 +65,13 @@ function App() {
               <PapsPage />
             </ProtectedRoute>
           }
+        />
+        <Route path="/chat/:papId" 
+        element={
+          <ProtectedRoute>
+            <ChatPage />
+          </ProtectedRoute>
+        } 
         />
       </Routes>
     </Router>

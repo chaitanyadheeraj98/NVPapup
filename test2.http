@@ -1,0 +1,94 @@
+### 1. Health check
+GET http://localhost:5001/api/health
+
+###
+
+### 2. Register User 1
+POST http://localhost:5001/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "User One",
+  "email": "userone@example.com",
+  "password": "password123"
+}
+
+###
+
+### 3. Register User 2
+POST http://localhost:5001/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "User Two",
+  "email": "usertwo@example.com",
+  "password": "password123"
+}
+
+###
+
+### 4. Login User 1 (get JWT token)
+POST http://localhost:5001/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "userone@example.com",
+  "password": "password123"
+}
+
+###
+
+### 5. Login User 2 (get JWT token)
+POST http://localhost:5001/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "usertwo@example.com",
+  "password": "password123"
+}
+
+###
+
+### 6. Get all paps as User 1 (find User 2's papId)
+GET http://localhost:5001/api/paps
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGYxMWM2ZDAxMmEzMTE1MjNkNDIiLCJlbWFpbCI6InVzZXJvbmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0MjYsImV4cCI6MTc1NDk1ODIyNiwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.zjyv5O_zXMy55NpFL5gG1tFYm2I5NxZ9wlIN0-wKQ6E
+
+###
+
+### 7. Get all paps as User 2 (find User 1's papId)
+GET http://localhost:5001/api/paps
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGY1N2M2ZDAxMmEzMTE1MjNkNDUiLCJlbWFpbCI6InVzZXJ0d29AZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0OTUsImV4cCI6MTc1NDk1ODI5NSwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.-0AsMQsm1MajgILaWEJ4BrufO5Cp2xdPer5iLVVqwbg
+
+###
+
+### 8. User 1 sends a message to User 2
+POST http://localhost:5001/api/chat/68914f57c6d012a311523d45
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGYxMWM2ZDAxMmEzMTE1MjNkNDIiLCJlbWFpbCI6InVzZXJvbmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0MjYsImV4cCI6MTc1NDk1ODIyNiwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.zjyv5O_zXMy55NpFL5gG1tFYm2I5NxZ9wlIN0-wKQ6E
+Content-Type: application/json
+
+{
+  "text": "Hello User Two, this is User One!"
+}
+
+###
+
+### 9. User 2 sends a message to User 1
+POST http://localhost:5001/api/chat/68914f11c6d012a311523d42
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGY1N2M2ZDAxMmEzMTE1MjNkNDUiLCJlbWFpbCI6InVzZXJ0d29AZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0OTUsImV4cCI6MTc1NDk1ODI5NSwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.-0AsMQsm1MajgILaWEJ4BrufO5Cp2xdPer5iLVVqwbg
+Content-Type: application/json
+
+{
+  "text": "Hi User One, User Two here!"
+}
+
+###
+
+### 10. User 1 gets chat history with User 2
+GET http://localhost:5001/api/chat/68914f57c6d012a311523d45
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGYxMWM2ZDAxMmEzMTE1MjNkNDIiLCJlbWFpbCI6InVzZXJvbmVAZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0MjYsImV4cCI6MTc1NDk1ODIyNiwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.zjyv5O_zXMy55NpFL5gG1tFYm2I5NxZ9wlIN0-wKQ6E
+
+###
+
+### 11. User 2 gets chat history with User 1
+GET http://localhost:5001/api/chat/68914f11c6d012a311523d42
+Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VySWQiOiI2ODkxNGY1N2M2ZDAxMmEzMTE1MjNkNDUiLCJlbWFpbCI6InVzZXJ0d29AZXhhbXBsZS5jb20iLCJpYXQiOjE3NTQzNTM0OTUsImV4cCI6MTc1NDk1ODI5NSwiYXVkIjoicGFwdXAtZnJvbnRlbmQiLCJpc3MiOiJwYXB1cC1iYWNrZW5kIn0.-0AsMQsm1MajgILaWEJ4BrufO5Cp2xdPer5iLVVqwbg
