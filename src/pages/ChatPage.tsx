@@ -59,19 +59,20 @@ const ChatPage: React.FC = () => {
 
   // Send message to backend and emit via socket
   const handleSend = async () => {
-    if (!message.trim()) return;
+    const sanitizedMessage = message.trim().replace(/\s+/g, ' ');
+    if (!sanitizedMessage) return;
     const userId = localStorage.getItem('user_id') || 'me'; // Replace with your actual user id logic
     const chatKey = [userId, papId].sort().join('-');
 
     // Emit message via socket for real-time update
-    socketRef.current?.emit('sendMessage', { chatKey, sender: userId, text: message });
+    socketRef.current?.emit('sendMessage', { chatKey, sender: userId, text: sanitizedMessage });
 
     // Optionally, also POST to backend for persistence (if not handled by socket event)
     try {
       const token = localStorage.getItem('papup_token');
       await axios.post(
         `/api/chat/${papId}`,
-        { text: message },
+        { text: sanitizedMessage },
         { headers: { Authorization: `Bearer ${token}` } }
       );
     } catch {
@@ -104,6 +105,7 @@ const ChatPage: React.FC = () => {
           ) : (
             messages.map((msg, idx) => {
               const isMe = msg.sender === (localStorage.getItem('user_id') || 'me');
+              const sanitizedText = (msg.text || '').trim().replace(/\s+/g, ' ');
               return (
                 <div
                   key={idx}
@@ -116,7 +118,7 @@ const ChatPage: React.FC = () => {
                         : 'bg-white text-slate-800 mr-auto border border-slate-200'
                     }`}
                   >
-                    <div className="text-base">{msg.text}</div>
+                    <div className="text-base">{sanitizedText}</div>
                     {msg.timestamp && (
                       <div className="text-xs text-slate-300 mt-1 text-right">
                         {new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

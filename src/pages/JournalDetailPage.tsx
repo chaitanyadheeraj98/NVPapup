@@ -67,7 +67,7 @@ const JournalDetailPage: React.FC = () => {
   };
 
   const handlePrivacyChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const newPrivacy = e.target.value as 'private' | 'friends' | 'public';
+    const newPrivacy = (e.target.value as string).trim() as 'private' | 'friends' | 'public';
     const prevPrivacy = privacy;
     setPrivacy(newPrivacy);
     setError(null);
@@ -141,7 +141,7 @@ const JournalDetailPage: React.FC = () => {
             <div className="flex flex-col items-center w-full mb-7">
               <span className="text-3xl mb-1">📝</span>
               <h3 className="text-2xl sm:text-3xl font-extrabold text-center bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent shadow-md">
-                {journal.title}
+                {(journal.title || '').trim().replace(/\s+/g, ' ')}
               </h3>
               <div className="mt-2 w-24 h-1 rounded-full bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400" />
             </div>
@@ -150,7 +150,7 @@ const JournalDetailPage: React.FC = () => {
             {journal.tags && journal.tags.length > 0 && (
               <div className="mb-6 flex flex-wrap justify-center gap-2">
                 {journal.tags.map((tag, i) => (
-                  <span key={i} className="px-3 py-1 bg-blue-100 text-blue-600 text-xs font-medium rounded-full">#{tag}</span>
+                  <span key={i} className="px-3 py-1 bg-blue-100 text-blue-600 text-xs font-medium rounded-full">#{(tag || '').trim().replace(/\s+/g, ' ')}</span>
                 ))}
               </div>
             )}
@@ -180,7 +180,7 @@ const JournalDetailPage: React.FC = () => {
 
             {/* CONTENT */}
             <div className="text-lg text-slate-700 leading-relaxed mb-10 whitespace-pre-line min-h-[120px] text-center">
-              {journal.content}
+              {(journal.content || '').trim()}
             </div>
 
             {/* ACTION BUTTONS */}

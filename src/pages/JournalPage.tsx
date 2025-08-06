@@ -102,9 +102,11 @@ const JournalPage: React.FC = () => {
   };
 
   const filteredEntries = journalEntries.filter(entry => {
-    const matchesSearch = entry.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      entry.content.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      entry.tags.some(tag => tag.toLowerCase().includes(searchTerm.toLowerCase()));
+    // Sanitize searchTerm before filtering
+    const sanitizedSearch = searchTerm.trim().toLowerCase();
+    const matchesSearch = entry.title.toLowerCase().includes(sanitizedSearch) ||
+      entry.content.toLowerCase().includes(sanitizedSearch) ||
+      entry.tags.some(tag => tag.toLowerCase().includes(sanitizedSearch));
     const matchesMood = selectedMood === 'all' || entry.mood === selectedMood;
     return matchesSearch && matchesMood;
   });
@@ -149,7 +151,7 @@ const JournalPage: React.FC = () => {
             {/* Stats */}
             <div className="grid grid-cols-3 gap-6">
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">{journalEntries.length}</div>
+                <div className="text-3xl font-bold text-slate-800">{filteredEntries.length}</div>
                 <div className="text-sm text-slate-500">Total Entries</div>
               </div>
               <div className="text-center">
@@ -173,6 +175,8 @@ const JournalPage: React.FC = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                   <input
+                    id="journalSearch"
+                    name="search"
                     type="text"
                     placeholder="Search journals..."
                     value={searchTerm}

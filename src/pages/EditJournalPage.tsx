@@ -32,11 +32,14 @@ const EditJournalPage: React.FC = () => {
 
   const handleUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Sanitize title and content before sending to backend
+    const sanitizedTitle = title.trim().replace(/\s+/g, ' ');
+    const sanitizedContent = content.trim();
     try {
       const token = localStorage.getItem('papup_token');
       await axios.put(
         `http://localhost:5001/api/journal/${id}`,
-        { title, content },
+        { title: sanitizedTitle, content: sanitizedContent },
         { headers: { Authorization: `Bearer ${token}` } }
       );
       navigate(`/journal/${id}`);
@@ -90,7 +93,8 @@ const EditJournalPage: React.FC = () => {
                 Title
               </label>
               <input
-                id="title"
+                id="editJournalTitle"
+                name="title"
                 type="text"
                 value={title}
                 onChange={e => setTitle(e.target.value)}
@@ -109,7 +113,8 @@ const EditJournalPage: React.FC = () => {
                 Content
               </label>
               <textarea
-                id="content"
+                id="editJournalContent"
+                name="content"
                 value={content}
                 onChange={e => setContent(e.target.value)}
                 className="block w-full px-4 py-4 rounded-xl bg-white/70 border border-slate-300 focus:outline-none focus:ring-2 focus:ring-purple-400 focus:border-purple-500 text-lg shadow transition-all duration-200 min-h-[200px]"

@@ -1,6 +1,7 @@
 import axios, { AxiosError } from 'axios';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import * as yup from 'yup';
 
 interface SignupFormData {
   fullName: string;
@@ -60,44 +61,32 @@ const SignupPage = () => {
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
 
-  const validateEmail = (email: string): boolean => {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    return emailRegex.test(email);
-  };
+  // Define schema
+  const signupSchema = yup.object().shape({
+    fullName: yup.string().min(2, 'Full name must be at least 2 characters').required('Full name is required'),
+    email: yup.string().email('Please enter a valid email address').required('Email is required'),
+    password: yup.string().min(6, 'Password must be at least 6 characters').required('Password is required'),
+    confirmPassword: yup.string()
+      .oneOf([yup.ref('password')], 'Passwords do not match')
+      .required('Please confirm your password'),
+  });
 
-  const validateForm = (): boolean => {
-    const newErrors: FormErrors = {};
-
-    // Full name validation
-    if (!formData.fullName.trim()) {
-      newErrors.fullName = 'Full name is required';
-    } else if (formData.fullName.trim().length < 2) {
-      newErrors.fullName = 'Full name must be at least 2 characters';
+  // Validate form data
+  const validateForm = async (formData: SignupFormData) => {
+    try {
+      await signupSchema.validate(formData, { abortEarly: false });
+      return {};
+    } catch (err) {
+      const errors: FormErrors = {};
+      if (err instanceof yup.ValidationError && err.inner) {
+        err.inner.forEach((e) => {
+          if (e.path) {
+            errors[e.path as keyof SignupFormData] = e.message;
+          }
+        });
+      }
+      return errors;
     }
-
-    // Email validation
-    if (!formData.email.trim()) {
-      newErrors.email = 'Email is required';
-    } else if (!validateEmail(formData.email)) {
-      newErrors.email = 'Please enter a valid email address';
-    }
-
-    // Password validation
-    if (!formData.password.trim()) {
-      newErrors.password = 'Password is required';
-    } else if (formData.password.length < 6) {
-      newErrors.password = 'Password must be at least 6 characters';
-    }
-
-    // Confirm password validation
-    if (!formData.confirmPassword.trim()) {
-      newErrors.confirmPassword = 'Please confirm your password';
-    } else if (formData.password !== formData.confirmPassword) {
-      newErrors.confirmPassword = 'Passwords do not match';
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
   };
 
   const handleInputChange = (field: keyof SignupFormData) => (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -112,18 +101,24 @@ const SignupPage = () => {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!validateForm()) return;
+    const formErrors = await validateForm(formData);
+    setErrors(formErrors);
+
+    if (Object.keys(formErrors).length > 0) return;
+
+    // Sanitize user input before sending to backend
+    const sanitizedData = {
+      name: formData.fullName.trim().replace(/\s+/g, ' '),
+      email: formData.email.trim().toLowerCase(),
+      password: formData.password.trim()
+    };
 
     setIsLoading(true);
 
     try {
       const response = await axios.post(
         'http://localhost:5001/api/auth/register',
-        {
-          name: formData.fullName,
-          email: formData.email,
-          password: formData.password
-        }
+        sanitizedData
       );
       console.log(response.data); // Use response data if needed
 
