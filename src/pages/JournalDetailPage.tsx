@@ -126,9 +126,7 @@ const JournalDetailPage: React.FC = () => {
           blockquote: (props) => (
             <blockquote className="border-l-4 border-purple-400 pl-4 italic bg-purple-50 py-2" {...props} />
           ),
-          // You can add more custom renderers here!
         }}
-        // Custom highlight and green span replacements
         children={
           children
             .replace(/==(.+?)==/g, '<mark>$1</mark>')
@@ -168,7 +166,7 @@ const JournalDetailPage: React.FC = () => {
             {/* BEAUTIFUL HEADLINE */}
             <div className="flex flex-col items-center w-full mb-7">
               <span className="text-3xl mb-1">📝</span>
-              <h3 className="text-lg sm:text-xl font-bold text-center bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent shadow-md">
+              <h3 className="text-lg sm:text-xl font-normal text-center bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent shadow-md">
                 {(journal.title || '').trim().replace(/\s+/g, ' ')}
               </h3>
               <div className="mt-2 w-24 h-1 rounded-full bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400" />
@@ -178,7 +176,9 @@ const JournalDetailPage: React.FC = () => {
             {journal.tags && journal.tags.length > 0 && (
               <div className="mb-6 flex flex-wrap justify-center gap-2">
                 {journal.tags.map((tag, i) => (
-                  <span key={i} className="px-3 py-1 bg-blue-100 text-blue-600 text-xs font-medium rounded-full">#{(tag || '').trim().replace(/\s+/g, ' ')}</span>
+                  <span key={i} className="px-3 py-1 bg-blue-100 text-blue-600 text-sm font-normal rounded-full">
+                    #{(tag || '').trim().replace(/\s+/g, ' ')}
+                  </span>
                 ))}
               </div>
             )}

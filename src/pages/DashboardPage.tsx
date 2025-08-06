@@ -12,6 +12,7 @@ interface ConversationMessage {
 interface SummarizeResult {
   headline: string;
   summary: string;
+  tags: string[];
 }
 
 const DashboardPage: React.FC = () => {
@@ -26,6 +27,7 @@ const DashboardPage: React.FC = () => {
   const [moodModalOpen, setMoodModalOpen] = useState(false);
   const [pendingSummary, setPendingSummary] = useState<string | null>(null);
   const [pendingHeadline, setPendingHeadline] = useState<string | null>(null);
+  const [pendingTags, setPendingTags] = useState<string[]>([]); // <-- Add state for tags
 
   const handleLogout = useCallback(() => navigate('/login'), [navigate]);
 
@@ -50,7 +52,7 @@ const DashboardPage: React.FC = () => {
   };
 
   // Save journal entry with selected mood
-  const saveJournalEntry = async (headline: string, summary: string, mood: string) => {
+  const saveJournalEntry = async (headline: string, summary: string, mood: string, tags: string[]) => {
     const token = localStorage.getItem('papup_token');
     await axios.post(
       'http://localhost:5001/api/journal',
@@ -58,7 +60,7 @@ const DashboardPage: React.FC = () => {
         title: headline,
         content: summary,
         mood,
-        tags: ['ai', 'summary'],
+        tags, // <-- Now uses AI-generated tags!
         isPrivate: true
       },
       { headers: { Authorization: `Bearer ${token}` } }
@@ -95,7 +97,8 @@ const DashboardPage: React.FC = () => {
       const result = await summarizeConversation(conversation);
       setPendingHeadline(result.headline);
       setPendingSummary(result.summary);
-      setMoodModalOpen(true); // Open modal for mood selection
+      setPendingTags(result.tags); // <-- Store tags here
+      setMoodModalOpen(true);
     } finally {
       setLoading(false);
     }
@@ -106,7 +109,7 @@ const DashboardPage: React.FC = () => {
     if (!pendingSummary || !pendingHeadline) return;
     setLoading(true);
     try {
-      await saveJournalEntry(pendingHeadline, pendingSummary, mood);
+      await saveJournalEntry(pendingHeadline, pendingSummary, mood, pendingTags);
       alert('Journal entry saved!');
       setMoodModalOpen(false);
       setPendingSummary(null);
@@ -114,7 +117,7 @@ const DashboardPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [pendingSummary, pendingHeadline]);
+  }, [pendingSummary, pendingHeadline, pendingTags]);
 
   const handleKeyPress = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {

@@ -58,8 +58,6 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     const { title, content, mood, tags, isPrivate } = req.body;
     const userId = req.user?.id;
 
-    console.log('Creating journal with title:', title); // <-- Add here
-
     if (!userId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }

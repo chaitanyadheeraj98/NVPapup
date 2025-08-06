@@ -60,7 +60,15 @@ const summarizeConversation = async (req: Request, res: Response) => {
       (conversation as ConversationMessage[])
         .map(msg => `${msg.role}: ${msg.content}`)
         .join('\n') +
-      `\n\nSummarize this conversation as a journal entry.\nReturn your response in the following format:\nHEADLINE: <headline>\nSUMMARY: <summary>\nThe headline should be fun and creative. Retain the author's voice, humor, and reflective tone—don't just recap facts. Don't use words like "AI journaling assistant". Instead use "Riya" as the assistant name.`;
+      `
+
+Summarize this conversation as a journal entry.
+Return your response in the following format:
+HEADLINE: <headline>
+SUMMARY: <summary>
+TAGS: <comma separated tags>
+The headline should be fun and creative. Retain the author's voice, humor, and reflective tone—don't just recap facts. Don't use words like "AI journaling assistant". Instead use "Riya" as the assistant name.
+Extract 3-6 relevant tags from the conversation content.`;
 
     const response = await axios.post(
       `${GEMINI_API_URL}?key=${process.env.GEMINI_API_KEY}`,
@@ -73,16 +81,19 @@ const summarizeConversation = async (req: Request, res: Response) => {
     );
 
     const aiText = response.data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    // Parse headline and summary from AI response
+    // Parse headline, summary, and tags from AI response
     const headlineMatch = aiText.match(/HEADLINE:\s*(.*)/i);
-    const summaryMatch = aiText.match(/SUMMARY:\s*([\s\S]*)/i);
+    const summaryMatch = aiText.match(/SUMMARY:\s*([\s\S]*?)\nTAGS:/i);
+    const tagsMatch = aiText.match(/TAGS:\s*(.*)/i);
+
     const headline = headlineMatch ? headlineMatch[1].trim() : '';
-    const summary = summaryMatch ? summaryMatch[1].trim() : aiText.trim();
+    const summary = summaryMatch ? summaryMatch[1].trim() : '';
+    const tags = tagsMatch ? tagsMatch[1].split(',').map((tag: string) => tag.trim()).filter(Boolean) : [];
 
     if (!headline && !summary) {
-      res.json({ headline: '', summary: `No summary from ${assistantName}.`, assistant: assistantName });
+      res.json({ headline: '', summary: `No summary from ${assistantName}.`, tags: [], assistant: assistantName });
     } else {
-      res.json({ headline, summary, assistant: assistantName });
+      res.json({ headline, summary, tags, assistant: assistantName });
     }
 
   } catch (error: unknown) {
