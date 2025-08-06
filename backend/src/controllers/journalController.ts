@@ -85,6 +85,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     await User.findByIdAndUpdate(userId, {
       $inc: { journalCount: 1 }
     });
+    await User.updatePapcornsFromJournal(userId, journal.content);
 
     res.status(201).json({
       success: true,
@@ -161,7 +162,7 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
         message: 'Journal entry not found'
       });
     }
-
+    await User.updatePapcornsFromJournal(userId, journal.content);
     res.json({
       success: true,
       message: 'Journal entry updated successfully',

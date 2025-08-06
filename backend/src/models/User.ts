@@ -1,6 +1,8 @@
-import mongoose, { Document, Schema } from 'mongoose';
+import mongoose, { Document, Schema, Model } from 'mongoose';
 import bcrypt from 'bcrypt';
+import { extractPapcorns } from '../utils/papcornExtractor';
 
+// Extend Model type to include your static
 export interface IUser extends Document {
   _id: string;
   name: string;
@@ -19,10 +21,16 @@ export interface IUser extends Document {
   isOnline: boolean;
   lastActive: Date;
   journalCount: number;
+  papcorns?: string[]; // Add this line
   comparePassword(candidatePassword: string): Promise<boolean>;
 }
 
-const UserSchema: Schema = new Schema({
+// Add this interface for statics
+export interface IUserModel extends Model<IUser> {
+  updatePapcornsFromJournal(userId: string, journalText: string): Promise<void>;
+}
+
+const UserSchema: Schema<IUser> = new Schema({
   name: {
     type: String,
     required: [true, 'Name is required'],
@@ -93,7 +101,8 @@ const UserSchema: Schema = new Schema({
   journalCount: {
     type: Number,
     default: 0
-  }
+  },
+  papcorns: { type: [String], default: [] }, // Add this line
 }, {
   timestamps: true
 });
@@ -112,4 +121,11 @@ UserSchema.methods.comparePassword = async function(this: IUser, candidatePasswo
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-export default mongoose.model<IUser>('User', UserSchema);
+// Add this static method to UserSchema for updating papcorns
+UserSchema.statics.updatePapcornsFromJournal = async function(userId: string, journalText: string) {
+  const papcorns = extractPapcorns(journalText);
+  await this.findByIdAndUpdate(userId, { papcorns });
+};
+
+// Use IUserModel for the model type
+export default mongoose.model<IUser, IUserModel>('User', UserSchema);
