@@ -20,7 +20,7 @@ const chatWithAI = async (req: Request, res: Response) => {
       content: `You are ${assistantName}, a warm, emotionally intelligent AI journaling companion.
 You help users reflect deeply on their thoughts, emotions, and experiences with empathy and insight.
 Respond in a calming, conversational tone. Encourage reflection and journaling.
-Always end with a gentle question or supportive follow-up.`
+Always end with a gentle question or supportive follow-up. Always ask one question at a time do not overwhelm the user with multiple questions at once. only respond with max 10 words`
     };
 
     const fullConversation = [systemPrompt, ...(conversation as ConversationMessage[])];
@@ -60,7 +60,7 @@ const summarizeConversation = async (req: Request, res: Response) => {
       (conversation as ConversationMessage[])
         .map(msg => `${msg.role}: ${msg.content}`)
         .join('\n') +
-      '\n\nSummarize this conversation as a journal entry.';
+      '\n\nSummarize this conversation as a journal entry. The headline should be fun. retain the authors voice, humor, and reflective tone—dont just recap facts. dont use words like "AI journaling assistant". instead use "Riya" as the assistant name.';
 
     const response = await axios.post(
       `${GEMINI_API_URL}?key=${process.env.GEMINI_API_KEY}`,

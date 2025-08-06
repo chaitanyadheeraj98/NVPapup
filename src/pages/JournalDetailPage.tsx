@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import ReactMarkdown from 'react-markdown';
 import DashboardLayout from '../components/DashboardLayout';
 
 interface JournalEntry {
@@ -179,8 +180,10 @@ const JournalDetailPage: React.FC = () => {
             </div>
 
             {/* CONTENT */}
-            <div className="text-lg text-slate-700 leading-relaxed mb-10 whitespace-pre-line min-h-[120px] text-center">
-              {(journal.content || '').trim()}
+            <div className="mb-10 prose max-w-none min-h-[120px] text-center">
+              <ReactMarkdown>
+                {(journal.content || '').trim()}
+              </ReactMarkdown>
             </div>
 
             {/* ACTION BUTTONS */}
