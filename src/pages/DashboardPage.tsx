@@ -9,6 +9,11 @@ interface ConversationMessage {
   content: string;
 }
 
+interface SummarizeResult {
+  headline: string;
+  summary: string;
+}
+
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const [chatInput, setChatInput] = useState('');
@@ -20,6 +25,7 @@ const DashboardPage: React.FC = () => {
   // Modal state
   const [moodModalOpen, setMoodModalOpen] = useState(false);
   const [pendingSummary, setPendingSummary] = useState<string | null>(null);
+  const [pendingHeadline, setPendingHeadline] = useState<string | null>(null);
 
   const handleLogout = useCallback(() => navigate('/login'), [navigate]);
 
@@ -40,16 +46,16 @@ const DashboardPage: React.FC = () => {
       { conversation },
       { headers: { Authorization: `Bearer ${token}` } }
     );
-    return res.data.summary;
+    return res.data as SummarizeResult; // { headline, summary }
   };
 
   // Save journal entry with selected mood
-  const saveJournalEntry = async (summary: string, mood: string) => {
+  const saveJournalEntry = async (headline: string, summary: string, mood: string) => {
     const token = localStorage.getItem('papup_token');
     await axios.post(
       'http://localhost:5001/api/journal',
       {
-        title: 'AI Journal Entry',
+        title: headline,
         content: summary,
         mood,
         tags: ['ai', 'summary'],
@@ -86,8 +92,9 @@ const DashboardPage: React.FC = () => {
   const handlePapup = useCallback(async () => {
     setLoading(true);
     try {
-      const summary = await summarizeConversation(conversation);
-      setPendingSummary(summary);
+      const result = await summarizeConversation(conversation);
+      setPendingHeadline(result.headline);
+      setPendingSummary(result.summary);
       setMoodModalOpen(true); // Open modal for mood selection
     } finally {
       setLoading(false);
@@ -96,17 +103,18 @@ const DashboardPage: React.FC = () => {
 
   // Handler for confirming mood selection and saving entry
   const handleMoodConfirm = useCallback(async (mood: string) => {
-    if (!pendingSummary) return;
+    if (!pendingSummary || !pendingHeadline) return;
     setLoading(true);
     try {
-      await saveJournalEntry(pendingSummary, mood);
+      await saveJournalEntry(pendingHeadline, pendingSummary, mood);
       alert('Journal entry saved!');
       setMoodModalOpen(false);
       setPendingSummary(null);
+      setPendingHeadline(null);
     } finally {
       setLoading(false);
     }
-  }, [pendingSummary]);
+  }, [pendingSummary, pendingHeadline]);
 
   const handleKeyPress = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {

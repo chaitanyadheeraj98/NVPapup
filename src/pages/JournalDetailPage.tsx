@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import DashboardLayout from '../components/DashboardLayout';
 
 interface JournalEntry {
@@ -111,6 +112,32 @@ const JournalDetailPage: React.FC = () => {
 
   const mood = moodMap[journal.mood] || { emoji: '📝', color: 'from-gray-200 to-slate-300' };
 
+  // Custom Markdown renderer with Gen Z highlights
+  const JournalMarkdown = ({ children }: { children: string }) => (
+    <div className="prose max-w-none">
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        components={{
+          h1: (props) => <h1 className="text-pink-600" {...props} />,
+          h2: (props) => <h2 className="text-pink-600" {...props} />,
+          h3: (props) => <h3 className="text-pink-600" {...props} />,
+          em: (props) => <em className="text-blue-600 not-italic" {...props} />,
+          strong: (props) => <strong className="text-indigo-700" {...props} />,
+          blockquote: (props) => (
+            <blockquote className="border-l-4 border-purple-400 pl-4 italic bg-purple-50 py-2" {...props} />
+          ),
+          // You can add more custom renderers here!
+        }}
+        // Custom highlight and green span replacements
+        children={
+          children
+            .replace(/==(.+?)==/g, '<mark>$1</mark>')
+            .replace(/::green::(.*?)::/g, '<span class="bg-green-200 text-green-800 px-1 rounded">$1</span>')
+        }
+      />
+    </div>
+  );
+
   return (
     <DashboardLayout onLogout={handleLogout}>
       <div className="flex-1 min-h-0 flex flex-col p-6 md:p-10 space-y-8 overflow-y-auto">
@@ -141,7 +168,7 @@ const JournalDetailPage: React.FC = () => {
             {/* BEAUTIFUL HEADLINE */}
             <div className="flex flex-col items-center w-full mb-7">
               <span className="text-3xl mb-1">📝</span>
-              <h3 className="text-2xl sm:text-3xl font-extrabold text-center bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent shadow-md">
+              <h3 className="text-lg sm:text-xl font-bold text-center bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 bg-clip-text text-transparent shadow-md">
                 {(journal.title || '').trim().replace(/\s+/g, ' ')}
               </h3>
               <div className="mt-2 w-24 h-1 rounded-full bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400" />
@@ -181,9 +208,9 @@ const JournalDetailPage: React.FC = () => {
 
             {/* CONTENT */}
             <div className="mb-10 prose max-w-none min-h-[120px] text-center">
-              <ReactMarkdown>
+              <JournalMarkdown>
                 {(journal.content || '').trim()}
-              </ReactMarkdown>
+              </JournalMarkdown>
             </div>
 
             {/* ACTION BUTTONS */}
