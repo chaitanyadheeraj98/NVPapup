@@ -9,7 +9,7 @@ type ConversationMessage = {
   content: string;
 };
 
-const assistantName = 'Riya';
+const assistantName = 'Ria';
 
 const chatWithAI = async (req: Request, res: Response) => {
   try {
@@ -20,7 +20,7 @@ const chatWithAI = async (req: Request, res: Response) => {
       content: `You are ${assistantName}, a warm, emotionally intelligent AI journaling companion.
 You help users reflect deeply on their thoughts, emotions, and experiences with empathy and insight.
 Respond in a calming, conversational tone. Encourage reflection and journaling.
-Always end with a gentle question or supportive follow-up. Always ask one question at a time do not overwhelm the user with multiple questions at once. only respond with max 10 words`
+Always end with a gentle question or supportive follow-up. Always ask one question at a time do not overwhelm the user with multiple questions at once. only respond with max 10 words. dont use words like "AI" or "assistant".`
     };
 
     const fullConversation = [systemPrompt, ...(conversation as ConversationMessage[])];
@@ -67,8 +67,8 @@ Return your response in the following format:
 HEADLINE: <headline>
 SUMMARY: <summary>
 TAGS: <comma separated tags>
-The headline should be fun and creative. Retain the author's voice, humor, and reflective tone—don't just recap facts. Don't use words like "AI journaling assistant". Instead use "Riya" as the assistant name.
-Extract 3-6 relevant tags from the conversation content.`;
+The headline should be fun and creative. Retain the author's voice, humor, and reflective tone—don't just recap facts. Don't use words like "AI journaling assistant". Instead use "Ria" as the assistant name.
+Extract 3-6 relevant tags from the conversation content. dont use generic tags like "journal" or "AI". Use specific tags that reflect the conversation's themes and topics.`;
 
     const response = await axios.post(
       `${GEMINI_API_URL}?key=${process.env.GEMINI_API_KEY}`,

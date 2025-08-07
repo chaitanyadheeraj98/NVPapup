@@ -125,6 +125,21 @@ const DashboardPage: React.FC = () => {
     }
   }, [handleSend]);
 
+  // Ref for chat input
+  const chatInputRef = useCallback((node: HTMLInputElement | null) => {
+    if (node) {
+      // No-op, just for scrolling
+    }
+  }, []);
+
+  const scrollToInput = () => {
+    const input = document.getElementById('dashboard-chat-input');
+    if (input) {
+      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      input.focus();
+    }
+  };
+
   return (
     <>
       <DashboardLayout onLogout={handleLogout}>
@@ -139,21 +154,25 @@ const DashboardPage: React.FC = () => {
             <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-12 max-w-lg w-full mx-auto text-center transform hover:scale-105 transition-all duration-300">
               {/* AI Bot Avatar */}
               <div className="mb-8">
-                <div className="w-32 h-32 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto flex items-center justify-center shadow-xl border-4 border-white/30 relative">
-                  <div className="absolute inset-0 rounded-full bg-gradient-to-br from-blue-400/30 to-purple-500/30 animate-pulse" />
-                  <span className="text-5xl relative z-10">🤖</span>
+                <div className="w-32 h-32 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto flex items-center justify-center shadow-xl border-4 border-white/30 relative overflow-hidden">
+                  <div className="absolute inset-0 rounded-full bg-gradient-to-br from-blue-400/30 to-purple-500/30 animate-pulse z-0" />
+                  <img
+                    src="/papbunny.svg"
+                    alt="Papbunny AI Bot"
+                    className="w-28 h-28 object-contain rounded-full relative z-10"
+                  />
                 </div>
                 <div className="mt-4 flex items-center justify-center space-x-2">
                   <div className="w-3 h-3 bg-green-500 rounded-full animate-pulse" />
-                  <span className="text-sm font-medium text-slate-600">AI Assistant Online</span>
+                  <span className="text-sm font-medium text-slate-600">Ria Online</span>
                 </div>
               </div>
               <div className="mb-6">
                 <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-3">
-                  AI Journal Companion
+                  Ria Journal Companion
                 </h2>
                 <p className="text-slate-600 leading-relaxed">
-                  Your personal AI journaling assistant is ready to help you reflect, write, and discover new insights about yourself.
+                  Your personal journaling assistant Ria is ready to help you reflect, write, and discover new insights about yourself.
                 </p>
               </div>
               <div className="grid grid-cols-3 gap-4 mb-6">
@@ -171,7 +190,7 @@ const DashboardPage: React.FC = () => {
                 </div>
               </div>
               <div className="flex space-x-3">
-                <button className="flex-1 bg-white/50 backdrop-blur-sm border border-white/30 text-slate-700 hover:bg-white/70 font-medium py-2 px-4 rounded-xl transition-all duration-200" onClick={() => navigate('/journals')}>
+                <button className="flex-1 bg-white/50 backdrop-blur-sm border border-white/30 text-slate-700 hover:bg-white/70 font-medium py-2 px-4 rounded-xl transition-all duration-200" onClick={scrollToInput}>
                   Start Writing
                 </button>
                 <button className="flex-1 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium py-2 px-4 rounded-xl transition-all duration-200 transform hover:scale-105" onClick={() => navigate('/journals')}>
@@ -193,7 +212,7 @@ const DashboardPage: React.FC = () => {
                         : 'bg-purple-100 text-left mr-24'
                     }`}
                   >
-                    <b>{msg.role === 'user' ? 'You' : 'Riya'}:</b> {safeContent}
+                    <b>{msg.role === 'user' ? 'You' : 'Ria'}:</b> {safeContent}
                   </div>
                 );
               })}
@@ -226,6 +245,7 @@ const DashboardPage: React.FC = () => {
                 <div className="flex-1 flex space-x-3">
                   <div className="flex-1 relative">
                     <input
+                      id="dashboard-chat-input"
                       type="text"
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
@@ -233,6 +253,7 @@ const DashboardPage: React.FC = () => {
                       placeholder="What's on your mind today? Share your thoughts..."
                       aria-label="Chat input"
                       className="w-full px-6 py-4 bg-white/70 backdrop-blur-sm border border-white/30 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200 shadow-lg placeholder-slate-400"
+                      ref={chatInputRef}
                     />
                     <div className="absolute right-4 top-1/2 transform -translate-y-1/2 text-xs text-slate-400">
                       {/* Optional: add icons or hints here */}

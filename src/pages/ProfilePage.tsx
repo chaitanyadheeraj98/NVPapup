@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
@@ -19,6 +19,18 @@ const ProfilePage: React.FC = () => {
       privacy: 'private'
     }
   });
+  const [showAvatarSelector, setShowAvatarSelector] = useState(false);
+  const [avatarList, setAvatarList] = useState<string[]>([]);
+
+  // Dynamically load all SVGs from public/avatars using avatars-manifest-gen.js output
+  useEffect(() => {
+    fetch('/avatars/avatars.json')
+      .then(res => res.json())
+      .then((files: string[]) => setAvatarList(files.map(f => `/avatars/${f.replace(/^\/+/, '')}`)))
+      .catch(() => setAvatarList([]));
+  }, []);
+  const [avatarIndex, setAvatarIndex] = useState(0);
+  const avatarSelectorRef = useRef<HTMLDivElement>(null);
   const [journalStats, setJournalStats] = useState({
     totalEntries: 0,
     dayStreak: 0,
@@ -48,6 +60,21 @@ const ProfilePage: React.FC = () => {
     };
     fetchProfile();
   }, []);
+
+  // Close avatar selector on outside click
+  useEffect(() => {
+    if (!showAvatarSelector) return;
+    const handleClick = (e: MouseEvent) => {
+      if (
+        avatarSelectorRef.current &&
+        !avatarSelectorRef.current.contains(e.target as Node)
+      ) {
+        setShowAvatarSelector(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [showAvatarSelector]);
 
   useEffect(() => {
     // Fetch journal stats
@@ -113,7 +140,19 @@ const ProfilePage: React.FC = () => {
       bio: profileData.bio.trim()
       // Add other fields as needed
     };
-    console.log('Profile updated:', sanitizedProfile);
+    const token = localStorage.getItem('papup_token');
+    axios.put('http://localhost:5001/api/user/profile', sanitizedProfile, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(() => {
+        // Optionally update local state with response
+        // setProfileData(res.data.data?.user || res.data.user || sanitizedProfile);
+        console.log('Profile updated:', sanitizedProfile);
+      })
+      .catch(err => {
+        console.error('Failed to update profile:', err);
+        // Optionally show error to user
+      });
   };
 
   const handleInputChange = (field: string, value: string | boolean) => {
@@ -132,6 +171,11 @@ const ProfilePage: React.FC = () => {
         [field]: value
       }));
     }
+  };
+
+  const handleAvatarSelect = (index: number) => {
+    setProfileData(prev => ({ ...prev, avatar: avatarList[index] }));
+    setShowAvatarSelector(false);
   };
 
   return (
@@ -154,16 +198,72 @@ const ProfilePage: React.FC = () => {
 
             {/* Avatar Section */}
             <section className="flex items-center space-x-6 mb-8">
-              <div className="relative">
-                <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-xl border-4 border-white/30">
-                  <span className="text-4xl">{profileData.avatar}</span>
+              <div className="relative" ref={avatarSelectorRef}>
+                <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center shadow-xl border-4 border-white/30 overflow-hidden">
+                  {profileData.avatar ? (
+                    <img
+                      src={profileData.avatar}
+                      alt="Avatar"
+                      className="w-full h-full object-cover rounded-full"
+                    />
+                  ) : (
+                    <span className="text-4xl">?</span>
+                  )}
                 </div>
                 {isEditing && (
-                  <button className="absolute -bottom-2 -right-2 w-8 h-8 bg-white rounded-full shadow-lg border-2 border-blue-500 flex items-center justify-center hover:bg-blue-50 transition-colors" aria-label="Edit avatar">
+                  <button
+                    type="button"
+                    className="absolute -bottom-2 -right-2 w-8 h-8 bg-white rounded-full shadow-lg border-2 border-blue-500 flex items-center justify-center hover:bg-blue-50 transition-colors"
+                    aria-label="Edit avatar"
+                    onClick={() => {
+                      // Set initial index to current avatar or 0
+                      const idx = avatarList.findIndex(f => f === profileData.avatar);
+                      setAvatarIndex(idx >= 0 ? idx : 0);
+                      setShowAvatarSelector(v => !v);
+                    }}
+                  >
                     <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                     </svg>
                   </button>
+                )}
+                {isEditing && showAvatarSelector && (
+                  <div className="absolute z-20 left-1/2 -translate-x-1/2 top-28 bg-white rounded-xl shadow-xl border border-slate-200 p-6 w-80 flex flex-col items-center animate-fade-in">
+                    <div className="flex items-center space-x-4 mb-4">
+                      <button
+                        type="button"
+                        className="p-2 rounded-full bg-slate-100 hover:bg-blue-100 border border-slate-200"
+                        onClick={() => setAvatarIndex(i => (i - 1 + avatarList.length) % avatarList.length)}
+                        aria-label="Previous avatar"
+                      >
+                        <svg className="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                      </button>
+                      <img
+                        src={avatarList[avatarIndex]}
+                        alt="Avatar preview"
+                        className="w-28 h-28 rounded-full border-4 border-blue-400 shadow-lg object-cover"
+                      />
+                      <button
+                        type="button"
+                        className="p-2 rounded-full bg-slate-100 hover:bg-blue-100 border border-slate-200"
+                        onClick={() => setAvatarIndex(i => (i + 1) % avatarList.length)}
+                        aria-label="Next avatar"
+                      >
+                        <svg className="w-6 h-6 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-medium hover:from-blue-700 hover:to-purple-700 transition-all"
+                      onClick={() => handleAvatarSelect(avatarIndex)}
+                    >
+                      Select Avatar
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="flex-1">

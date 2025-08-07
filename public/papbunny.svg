@@ -1,0 +1,38 @@
+<svg viewBox="0 0 180 180" xmlns="http://www.w3.org/2000/svg">
+  <!-- Ears -->
+  <ellipse cx="60" cy="48" rx="18" ry="44" fill="#fbc2eb"></ellipse>
+  <ellipse cx="120" cy="48" rx="18" ry="44" fill="#fbc2eb"></ellipse>
+  <ellipse cx="60" cy="56" rx="8" ry="28" fill="#fff"></ellipse>
+  <ellipse cx="120" cy="56" rx="8" ry="28" fill="#fff"></ellipse>
+  <!-- Face -->
+  <ellipse cx="90" cy="100" rx="56" ry="60" fill="#fff"></ellipse>
+  <!-- Cheeks -->
+  <ellipse cx="65" cy="122" rx="10" ry="6" fill="#ffd6e0" opacity="0.7"></ellipse>
+  <ellipse cx="115" cy="122" rx="10" ry="6" fill="#ffd6e0" opacity="0.7"></ellipse>
+  <!-- Body (overlap for dimension) -->
+  <ellipse cx="90" cy="155" rx="34" ry="26" fill="#ffe4fa"></ellipse>
+  <!-- Arms -->
+  <ellipse cx="57" cy="135" rx="14" ry="7" fill="#fff"></ellipse>
+  <ellipse cx="123" cy="135" rx="14" ry="7" fill="#fff"></ellipse>
+  <!-- Journal (vibrant green) -->
+  <rect x="74" y="130" width="32" height="22" rx="4" fill="#64ffda" stroke="#26c6da" stroke-width="2"></rect>
+  <rect x="92" y="135" width="10" height="12" rx="2" fill="#fff59d" stroke="#ffee58" stroke-width="1"></rect>
+  <!-- Hands (holding journal) -->
+  <ellipse cx="74" cy="141" rx="6" ry="5" fill="#fff"></ellipse>
+  <ellipse cx="106" cy="141" rx="6" ry="5" fill="#fff"></ellipse>
+  <!-- Eyes -->
+  <ellipse cx="75" cy="100" rx="8" ry="14" fill="#263238"></ellipse>
+  <ellipse cx="105" cy="100" rx="8" ry="14" fill="#263238"></ellipse>
+  <!-- Eye highlights -->
+  <ellipse cx="78" cy="95" rx="2" ry="4" fill="#fff"></ellipse>
+  <ellipse cx="108" cy="95" rx="2" ry="4" fill="#fff"></ellipse>
+  <!-- Nose -->
+  <ellipse cx="90" cy="115" rx="5" ry="3" fill="#ff80ab"></ellipse>
+  <!-- Mouth -->
+  <path d="M87 122 Q90 126 93 122" stroke="#ff80ab" stroke-width="2" fill="none"></path>
+  <!-- Whiskers -->
+  <path d="M57 112 Q48 114 58 120" stroke="#ba68c8" stroke-width="2" fill="none"></path>
+  <path d="M57 116 Q50 122 60 123" stroke="#ba68c8" stroke-width="2" fill="none"></path>
+  <path d="M123 112 Q132 114 122 120" stroke="#ba68c8" stroke-width="2" fill="none"></path>
+  <path d="M123 116 Q130 122 120 123" stroke="#ba68c8" stroke-width="2" fill="none"></path>
+</svg>
