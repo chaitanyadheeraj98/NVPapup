@@ -1,11 +1,14 @@
-# 🚀 NVPapup Backend - Authentication System
+# 🚀 NVPapup Backend - Semantic Matchmaking & Authentication System
 
-[![Version](https://img.shields.io/badge/version-NV%200.0.0.1-blue.svg)](https://github.com/chaitanyadheeraj98/NVPapup)
-[![Node.js](https://img.shields.io/badge/node.js-v18+-green.svg)](https://nodejs.org/)
+[![Version](https://img.shields.io/badge/version-NV%200.0.0.13-blue.svg)](https://github.com/chaitanyadheeraj98/NVPapup)
+[![Node.js](https://img.shields.io/badge/node.js-v20+-green.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/typescript-v5.4+-blue.svg)](https://www.typescriptlang.org/)
 [![MongoDB](https://img.shields.io/badge/mongodb-v8.16+-green.svg)](https://www.mongodb.com/)
 
-A robust, production-ready backend authentication system built with Node.js, Express, TypeScript, and MongoDB.
+A robust, production-ready backend system built with Node.js, Express, TypeScript, and MongoDB.  
+Now featuring **Papcorns** (AI-powered interests extraction) and **semantic matchmaking** using Gemini embeddings.
+
+---
 
 ## ✨ Features
 
@@ -32,10 +35,18 @@ A robust, production-ready backend authentication system built with Node.js, Exp
 - **Express.js** v4.18.2 (stable)
 - **Modular Structure** for scalability
 
+### 🌽 Papcorns & Semantic Matchmaking
+- **Papcorns**: Combines AI-generated tags (from Gemini) and NLP keywords from journals
+- **Automatic Interests Extraction**: Every journal entry updates user interests
+- **Semantic User Matching**: Uses Gemini Embedding API and cosine similarity for matchmaking
+- **Production-ready**: All AI and embedding calls use secure API keys and cloud endpoints
+
+---
+
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js** >= 18.0.0
+- **Node.js** >= 20.0.0
 - **npm** >= 9.0.0
 - **MongoDB Atlas** account or local MongoDB
 - **Git**
@@ -43,45 +54,27 @@ A robust, production-ready backend authentication system built with Node.js, Exp
 ### Installation
 
 1. **Clone the repository**
-```bash
-git clone https://github.com/chaitanyadheeraj98/NVPapup.git
-cd NVPapup
-```
+    ```bash
+    git clone https://github.com/chaitanyadheeraj98/NVPapup.git
+    cd NVPapup
+    ```
 
 2. **Install dependencies**
-```bash
-npm install
-```
+    ```bash
+    npm install
+    ```
 
 3. **Environment Setup**
-```bash
-# Create .env file in root directory
-cp .env.example .env
-```
+    - Create a `.env` file in the root directory (see `.env.example` for required variables).
 
-4. **Configure Environment Variables**
-```env
-# Database
-MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/papup-db
+4. **Start Development Server**
+    ```bash
+    npm run dev
+    ```
 
-# JWT Configuration
-JWT_SECRET=your-super-secret-jwt-key
-JWT_EXPIRES_IN=7d
+    Server will start on `http://localhost:5001`
 
-# Server Configuration
-PORT=5001
-NODE_ENV=development
-
-# CORS
-CORS_ORIGIN=http://localhost:3000
-```
-
-5. **Start Development Server**
-```bash
-npm run dev
-```
-
-Server will start on `http://localhost:5001`
+---
 
 ## 📡 API Endpoints
 
@@ -93,11 +86,26 @@ Server will start on `http://localhost:5001`
 | `POST` | `/api/auth/login` | User login | ❌ |
 | `GET` | `/api/auth/profile` | Get user profile | ✅ |
 
+### Papcorns & Journals
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/journals` | Create journal (extracts Papcorns) | ✅ |
+| `GET`  | `/api/journals` | Get all journals for user | ✅ |
+
+### Matchmaking
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET`  | `/api/matchmaking` | Get user matches by semantic similarity | ✅ |
+
 ### Health Check
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/api/health` | Server health status |
+
+---
 
 ## 🔧 API Usage Examples
 
@@ -113,39 +121,28 @@ Content-Type: application/json
 }
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "message": "User registered successfully",
-  "data": {
-    "user": {
-      "_id": "...",
-      "name": "John Doe",
-      "email": "john@example.com",
-      "joinDate": "2024-01-01T00:00:00.000Z"
-    },
-    "token": "jwt-token-here"
-  }
-}
-```
-
-### Login User
+### Create Journal Entry (Papcorns Extraction)
 ```http
-POST /api/auth/login
+POST /api/journals
+Authorization: Bearer your-jwt-token
 Content-Type: application/json
 
 {
-  "email": "john@example.com",
-  "password": "password123"
+  "title": "My Mindful Day",
+  "content": "Today I practiced yoga and meditation in the park.",
+  "mood": "relaxed"
 }
 ```
+- This will automatically extract Papcorns (interests) and update the user profile.
 
-### Get User Profile (Protected)
+### Get Matches (Semantic Matchmaking)
 ```http
-GET /api/auth/profile
+GET /api/matchmaking
 Authorization: Bearer your-jwt-token
 ```
+- Returns a list of users sorted by semantic similarity of Papcorns.
+
+---
 
 ## 📁 Project Structure
 
@@ -153,62 +150,46 @@ Authorization: Bearer your-jwt-token
 NVPapup/
 ├── src/
 │   ├── config/
-│   │   └── database.ts          # MongoDB connection
 │   ├── controllers/
-│   │   └── authController.ts    # Authentication logic
 │   ├── middleware/
-│   │   └── auth.ts              # JWT middleware
 │   ├── models/
-│   │   └── User.ts              # User model/schema
 │   ├── routes/
-│   │   ├── authRoutes.ts        # Auth routes
-│   │   └── index.ts             # Route aggregator
 │   ├── utils/
-│   │   └── jwt.ts               # JWT utilities
-│   └── server.ts                # Main server file
-├── .env                         # Environment variables
-├── .gitignore                   # Git ignore rules
-├── package.json                 # Dependencies
-├── tsconfig.json               # TypeScript config
-├── .eslintrc.json              # ESLint config
-└── README.md                   # This file
+│   └── server.ts
+├── .env.example
+├── .gitignore
+├── package.json
+├── tsconfig.json
+├── .eslintrc.json
+└── README.md
 ```
+
+---
 
 ## 🛠️ Available Scripts
 
 ```bash
-# Development
 npm run dev          # Start with nodemon + ts-node
 npm run build        # Compile TypeScript
 npm run start        # Start production server
-
-# Utilities
 npm run clean        # Clean dist folder
 npm run build:watch  # Build in watch mode
 ```
 
+---
+
 ## 🔒 Security Features
 
-### Password Security
 - **bcrypt hashing** with salt rounds (12)
-- **Automatic hashing** in User model pre-save hook
-- **Password field exclusion** from queries by default
+- **JWT authentication** with 7-day expiration
+- **Environment variables** for all secrets
+- **Input validation** and sanitization
+- **CORS and Helmet** for HTTP security
 
-### JWT Token Security
-- **7-day expiration** (configurable)
-- **Secret key** from environment variables
-- **Bearer token** authentication
-- **Automatic token verification** middleware
+---
 
-### Input Validation
-- **Required field validation**
-- **Email format validation**
-- **Password length requirements** (minimum 6 characters)
-- **Data sanitization** (trim, lowercase email)
+## 🗄️ Database Schema (User Model)
 
-## 🗄️ Database Schema
-
-### User Model
 ```typescript
 {
   name: String (required),
@@ -216,53 +197,37 @@ npm run build:watch  # Build in watch mode
   password: String (required, hashed),
   avatar?: String (optional),
   joinDate: Date (default: now),
-  preferences: {
-    theme: 'light' | 'dark' | 'auto',
-    notifications: Boolean,
-    privacy: 'public' | 'private'
-  },
-  isOnline: Boolean (default: false),
-  lastActive: Date,
-  journalCount: Number (default: 0)
+  interests: [String], // Papcorns (AI + NLP tags)
+  journalCount: Number (default: 0),
+  // ...other profile fields
 }
 ```
 
+---
+
 ## 🚀 Deployment
 
-### Environment Variables for Production
-```env
-NODE_ENV=production
-MONGODB_URI=your-production-mongodb-uri
-JWT_SECRET=your-super-secure-jwt-secret
-PORT=5001
-CORS_ORIGIN=https://your-frontend-domain.com
-```
+1. Set all required environment variables in your production environment.
+2. Build the project:
+    ```bash
+    npm run build
+    npm start
+    ```
+3. Ensure your Gemini API key and MongoDB URI are set securely.
 
-### Build for Production
-```bash
-npm run build
-npm start
-```
+---
 
 ## 🧪 Testing
 
-### Manual Testing with REST Client
-Use the included `test-api.http` file with VS Code REST Client extension.
+- Use Postman or your frontend to test registration, login, journal creation, and matchmaking.
+- Check MongoDB to verify Papcorns are updated on the user profile.
+- Use `/api/matchmaking` to verify semantic similarity works.
 
-### Test Endpoints
-```bash
-# Health check
-curl http://localhost:5001/api/health
-
-# Register user
-curl -X POST http://localhost:5001/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{"name":"Test User","email":"test@example.com","password":"password123"}'
-```
+---
 
 ## 🛡️ Error Handling
 
-The API returns consistent error responses:
+Consistent error responses:
 
 ```json
 {
@@ -272,25 +237,18 @@ The API returns consistent error responses:
 }
 ```
 
-### Common HTTP Status Codes
-- `200` - Success
-- `201` - Created
-- `400` - Bad Request (validation errors)
-- `401` - Unauthorized (invalid credentials)
-- `409` - Conflict (user already exists)
-- `500` - Internal Server Error
+---
 
 ## 🔄 Version History
 
-### NV 0.0.0.1 (Current)
-- ✅ Initial authentication system
-- ✅ User registration and login
-- ✅ JWT token implementation
-- ✅ MongoDB integration
-- ✅ TypeScript configuration
-- ✅ Security middleware
-- ✅ Input validation
-- ✅ Error handling
+### NV 0.0.0.13 (Current)
+- ✅ Papcorns (AI+NLP interests) extraction and storage
+- ✅ Gemini Embedding API integration for semantic matchmaking
+- ✅ Matchmaking endpoint returns users sorted by similarity
+- ✅ Security and error handling improvements
+- ✅ Node.js 20+ support
+
+---
 
 ## 🤝 Contributing
 
@@ -300,15 +258,21 @@ The API returns consistent error responses:
 4. Push to branch (`git push origin feature/amazing-feature`)
 5. Open Pull Request
 
+---
+
 ## 📄 License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
+---
+
 ## 👨‍💻 Author
 
-**Chaitanya Dheeraj**
+**Chaitanya Dheeraj**  
 - GitHub: [@chaitanyadheeraj98](https://github.com/chaitanyadheeraj98)
 - Repository: [NVPapup](https://github.com/chaitanyadheeraj98/NVPapup)
+
+---
 
 ## 🆘 Support
 
@@ -317,9 +281,11 @@ For support and questions:
 2. Create new issue with detailed description
 3. Include error logs and environment details
 
+---
+
 ## 🔮 Roadmap
 
-### Upcoming Features (NV 0.0.0.2+)
+### Upcoming Features (NV 0.0.0.14+)
 - [ ] Password reset functionality
 - [ ] Email verification
 - [ ] User profile updates
@@ -333,4 +299,4 @@ For support and questions:
 
 **⭐ Star this repository if you find it helpful!**
 
-*Built with ❤️ using Node.js, Express, TypeScript, and MongoDB*
+*Built with ❤️ using Node.js, Express, TypeScript, MongoDB, and Gemini AI*
