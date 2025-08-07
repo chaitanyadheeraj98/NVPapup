@@ -1,150 +1,110 @@
-# 🚀 NVPapup Backend - Semantic Matchmaking & Authentication System
+# 🚀 PAPUP Backend – AI Journaling, Papcorns, and Semantic Matchmaking
 
 [![Version](https://img.shields.io/badge/version-NV%200.0.0.13-blue.svg)](https://github.com/chaitanyadheeraj98/NVPapup)
 [![Node.js](https://img.shields.io/badge/node.js-v20+-green.svg)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/typescript-v5.4+-blue.svg)](https://www.typescriptlang.org/)
 [![MongoDB](https://img.shields.io/badge/mongodb-v8.16+-green.svg)](https://www.mongodb.com/)
 
-A robust, production-ready backend system built with Node.js, Express, TypeScript, and MongoDB.  
-Now featuring **Papcorns** (AI-powered interests extraction) and **semantic matchmaking** using Gemini embeddings.
+A production-ready backend for the PAPUP journaling companion, built with Node.js, Express, TypeScript, and MongoDB.  
+Features AI-powered journaling, Papcorns (interest extraction), and advanced semantic matchmaking.
 
 ---
 
-## ✨ Features
+## 🧠 Overview
 
-### 🔐 Authentication System
-- **User Registration** with validation
-- **Secure Login** with JWT tokens
-- **Password Hashing** using bcrypt
-- **Protected Routes** with middleware
-- **User Profile Management**
+PAPUP is an AI-powered journaling and social platform.  
+- **Ria**: Your emotionally intelligent AI journaling companion.
+- **Papcorns**: Smart, deduped interests extracted from journals (AI tags + NLP keywords).
+- **Semantic Matchmaking**: Connects users by meaning, not just keywords, using Gemini embeddings.
 
-### 🛡️ Security Features
-- **JWT Token Authentication**
-- **Password Encryption** (bcrypt with salt rounds)
-- **Input Validation** and sanitization
-- **CORS Protection**
-- **Helmet Security Headers**
-- **Environment Variables** for sensitive data
+---
 
-### 🏗️ Technical Architecture
-- **MVC Pattern** (Model-View-Controller)
-- **TypeScript** with strict mode
-- **ESLint** for code quality
-- **MongoDB** with Mongoose ODM
-- **Express.js** v4.18.2 (stable)
-- **Modular Structure** for scalability
+## ✨ Key Features
 
-### 🌽 Papcorns & Semantic Matchmaking
-- **Papcorns**: Combines AI-generated tags (from Gemini) and NLP keywords from journals
-- **Automatic Interests Extraction**: Every journal entry updates user interests
-- **Semantic User Matching**: Uses Gemini Embedding API and cosine similarity for matchmaking
-- **Production-ready**: All AI and embedding calls use secure API keys and cloud endpoints
+### 🔐 User Management & Authentication
+- Secure registration, login, and JWT-based authentication.
+- Passwords hashed with bcrypt.
+- User profile management (bio, avatar, preferences, privacy).
+- Rate limiting on auth endpoints.
+
+### 📓 Journaling & Papcorns
+- Full CRUD for journals (title, content, mood, tags, privacy).
+- AI-assisted journaling: Ria summarizes and tags entries.
+- Papcorns: Combines AI tags and NLP keywords for user interests.
+- Mood tracking and journal statistics.
+- Privacy controls for each journal.
+
+### 🤖 AI Integration
+- Gemini API for chat (Ria) and journal summarization/tagging.
+- Papcorns extraction: AI tags + keywords >4 chars, deduped and lowercased.
+- All AI endpoints are protected and use secure API keys.
+
+### 🌽 Social & Matchmaking
+- "Paps": Find and connect with like-minded users.
+- Semantic matchmaking: Uses Gemini embeddings + cosine similarity for deep matching.
+- Real-time chat with Socket.IO.
+- Match suggestions include mutual interests, recent moods, and match percentage.
+
+### 🛡️ Security & Infrastructure
+- JWT authentication, bcrypt password hashing, CORS, Helmet, and input validation.
+- Rate limiting for sensitive endpoints.
+- Modular MVC architecture for maintainability.
+- Robust logging with winston and morgan.
 
 ---
 
 ## 🚀 Quick Start
 
 ### Prerequisites
-- **Node.js** >= 20.0.0
-- **npm** >= 9.0.0
-- **MongoDB Atlas** account or local MongoDB
-- **Git**
+- Node.js >= 20.0.0
+- npm >= 9.0.0
+- MongoDB Atlas or local MongoDB
+- Gemini API key
 
 ### Installation
 
-1. **Clone the repository**
-    ```bash
-    git clone https://github.com/chaitanyadheeraj98/NVPapup.git
-    cd NVPapup
-    ```
-
-2. **Install dependencies**
-    ```bash
-    npm install
-    ```
-
-3. **Environment Setup**
-    - Create a `.env` file in the root directory (see `.env.example` for required variables).
-
-4. **Start Development Server**
-    ```bash
-    npm run dev
-    ```
-
-    Server will start on `http://localhost:5001`
+```bash
+git clone https://github.com/chaitanyadheeraj98/NVPapup.git
+cd NVPapup
+npm install
+# Set up your .env file (see .env.example)
+npm run dev
+```
 
 ---
 
 ## 📡 API Endpoints
 
-### Authentication Routes
+### Authentication
+| Method | Endpoint              | Description           |
+|--------|----------------------|-----------------------|
+| POST   | /api/auth/register   | Register user         |
+| POST   | /api/auth/login      | Login user            |
+| GET    | /api/auth/profile    | Get user profile      |
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| `POST` | `/api/auth/register` | User registration | ❌ |
-| `POST` | `/api/auth/login` | User login | ❌ |
-| `GET` | `/api/auth/profile` | Get user profile | ✅ |
+### Journals & Papcorns
+| Method | Endpoint            | Description                        |
+|--------|--------------------|------------------------------------|
+| POST   | /api/journals      | Create journal (extract Papcorns)  |
+| GET    | /api/journals      | Get all journals for user          |
 
-### Papcorns & Journals
+### AI
+| Method | Endpoint           | Description                        |
+|--------|-------------------|------------------------------------|
+| POST   | /api/ai/chat      | Chat with Ria (AI companion)       |
+| POST   | /api/ai/summarize | Summarize and tag journal content  |
 
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| `POST` | `/api/journals` | Create journal (extracts Papcorns) | ✅ |
-| `GET`  | `/api/journals` | Get all journals for user | ✅ |
-
-### Matchmaking
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| `GET`  | `/api/matchmaking` | Get user matches by semantic similarity | ✅ |
-
-### Health Check
-
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/health` | Server health status |
-
----
-
-## 🔧 API Usage Examples
-
-### Register New User
-```http
-POST /api/auth/register
-Content-Type: application/json
-
-{
-  "name": "John Doe",
-  "email": "john@example.com", 
-  "password": "password123"
-}
-```
-
-### Create Journal Entry (Papcorns Extraction)
-```http
-POST /api/journals
-Authorization: Bearer your-jwt-token
-Content-Type: application/json
-
-{
-  "title": "My Mindful Day",
-  "content": "Today I practiced yoga and meditation in the park.",
-  "mood": "relaxed"
-}
-```
-- This will automatically extract Papcorns (interests) and update the user profile.
-
-### Get Matches (Semantic Matchmaking)
-```http
-GET /api/matchmaking
-Authorization: Bearer your-jwt-token
-```
-- Returns a list of users sorted by semantic similarity of Papcorns.
+### Matchmaking & Social
+| Method | Endpoint            | Description                        |
+|--------|--------------------|------------------------------------|
+| GET    | /api/paps          | Get "Paps" (match suggestions)     |
+| GET    | /api/matchmaking   | Get matches by semantic similarity |
+| GET    | /api/chat/:papId   | Get chat history with a Pap        |
+| POST   | /api/chat/:papId   | Send message to a Pap              |
 
 ---
 
-## 📁 Project Structure
+## 🏗️ Project Structure
 
 ```
 NVPapup/
@@ -157,112 +117,103 @@ NVPapup/
 │   ├── utils/
 │   └── server.ts
 ├── .env.example
-├── .gitignore
 ├── package.json
 ├── tsconfig.json
-├── .eslintrc.json
-└── README.md
+├── README.md
 ```
 
 ---
 
-## 🛠️ Available Scripts
+## 🗄️ Data Models
 
-```bash
-npm run dev          # Start with nodemon + ts-node
-npm run build        # Compile TypeScript
-npm run start        # Start production server
-npm run clean        # Clean dist folder
-npm run build:watch  # Build in watch mode
-```
-
----
-
-## 🔒 Security Features
-
-- **bcrypt hashing** with salt rounds (12)
-- **JWT authentication** with 7-day expiration
-- **Environment variables** for all secrets
-- **Input validation** and sanitization
-- **CORS and Helmet** for HTTP security
-
----
-
-## 🗄️ Database Schema (User Model)
-
+### User
 ```typescript
 {
-  name: String (required),
-  email: String (required, unique, lowercase),
-  password: String (required, hashed),
-  avatar?: String (optional),
-  joinDate: Date (default: now),
-  interests: [String], // Papcorns (AI + NLP tags)
-  journalCount: Number (default: 0),
-  // ...other profile fields
+  name: String,
+  email: String,
+  password: String, // hashed
+  avatar?: String,
+  bio?: String,
+  joinDate: Date,
+  preferences: {
+    theme: String,
+    notifications: Boolean,
+    privacy: String
+  },
+  interests: [String], // Papcorns
+  location?: String,
+  isOnline: Boolean,
+  lastActive: Date,
+  journalCount: Number
+}
+```
+
+### Journal
+```typescript
+{
+  userId: ObjectId,
+  title: String,
+  content: String,
+  mood?: String,
+  tags: [String],
+  date: Date,
+  isPrivate: Boolean
 }
 ```
 
 ---
 
-## 🚀 Deployment
+## 🧩 Papcorns Extraction
 
-1. Set all required environment variables in your production environment.
-2. Build the project:
-    ```bash
-    npm run build
-    npm start
-    ```
-3. Ensure your Gemini API key and MongoDB URI are set securely.
+- **AI tags**: Extracted from Gemini summarization.
+- **NLP keywords**: Words >4 chars, lowercased, deduped.
+- **Combined**: Stored in `user.interests` for matchmaking and social features.
+
+---
+
+## 🤝 Matchmaking Logic
+
+- Each user's Papcorns are embedded using Gemini's embedding API.
+- Cosine similarity is computed between users for deep, semantic matching.
+- Top matches are returned, including match percentage and mutual interests.
+
+---
+
+## 💬 Real-Time Chat
+
+- Socket.IO for instant messaging between matched users ("Paps").
+- Chat messages are persisted in MongoDB.
+- REST endpoints for chat history and sending messages.
+
+---
+
+## 🛡️ Security Highlights
+
+- JWT authentication for all protected routes.
+- Passwords hashed with bcrypt.
+- Input validation and sanitization.
+- CORS and Helmet for HTTP security.
+- Rate limiting on auth and chat endpoints.
+- Logging with winston and morgan.
 
 ---
 
 ## 🧪 Testing
 
-- Use Postman or your frontend to test registration, login, journal creation, and matchmaking.
-- Check MongoDB to verify Papcorns are updated on the user profile.
-- Use `/api/matchmaking` to verify semantic similarity works.
+- Use Postman or frontend to test registration, login, journaling, and matchmaking.
+- Check MongoDB for updated Papcorns and chat history.
+- Use `/api/matchmaking` to verify semantic similarity.
 
 ---
 
-## 🛡️ Error Handling
-
-Consistent error responses:
-
-```json
-{
-  "success": false,
-  "message": "Error description",
-  "error": "Detailed error info (development only)"
-}
-```
-
----
-
-## 🔄 Version History
+## 🚦 Version History
 
 ### NV 0.0.0.13 (Current)
-- ✅ Papcorns (AI+NLP interests) extraction and storage
-- ✅ Gemini Embedding API integration for semantic matchmaking
-- ✅ Matchmaking endpoint returns users sorted by similarity
-- ✅ Security and error handling improvements
-- ✅ Node.js 20+ support
-
----
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit changes (`git commit -m 'Add amazing feature'`)
-4. Push to branch (`git push origin feature/amazing-feature`)
-5. Open Pull Request
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+- Papcorns (AI+NLP interests) extraction and storage
+- Gemini Embedding API for semantic matchmaking
+- Matchmaking endpoint returns users sorted by similarity
+- Security and error handling improvements
+- Node.js 20+ support
 
 ---
 
@@ -276,22 +227,17 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ## 🆘 Support
 
-For support and questions:
-1. Check existing [Issues](https://github.com/chaitanyadheeraj98/NVPapup/issues)
-2. Create new issue with detailed description
-3. Include error logs and environment details
+- Check [Issues](https://github.com/chaitanyadheeraj98/NVPapup/issues)
+- Open a new issue with details and logs
 
 ---
 
 ## 🔮 Roadmap
 
-### Upcoming Features (NV 0.0.0.14+)
-- [ ] Password reset functionality
-- [ ] Email verification
-- [ ] User profile updates
-- [ ] Journal/Note CRUD operations
-- [ ] File upload capabilities
+- [ ] Password reset & email verification
 - [ ] Advanced user preferences
+- [ ] Journal/Note CRUD improvements
+- [ ] File upload support
 - [ ] API rate limiting
 - [ ] Automated testing suite
 
