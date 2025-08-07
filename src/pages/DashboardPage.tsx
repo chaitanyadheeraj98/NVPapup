@@ -119,11 +119,6 @@ const DashboardPage: React.FC = () => {
     }
   }, [pendingSummary, pendingHeadline, pendingTags]);
 
-  const handleKeyPress = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      handleSend();
-    }
-  }, [handleSend]);
 
   // Ref for chat input
   const chatInputRef = useCallback((node: HTMLInputElement | null) => {
@@ -244,16 +239,22 @@ const DashboardPage: React.FC = () => {
                 </div>
                 <div className="flex-1 flex space-x-3">
                   <div className="flex-1 relative">
-                    <input
+                    <textarea
                       id="dashboard-chat-input"
-                      type="text"
                       value={chatInput}
                       onChange={(e) => setChatInput(e.target.value)}
-                      onKeyPress={handleKeyPress}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          handleSend();
+                        }
+                      }}
                       placeholder="What's on your mind today? Share your thoughts..."
                       aria-label="Chat input"
-                      className="w-full px-6 py-4 bg-white/70 backdrop-blur-sm border border-white/30 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200 shadow-lg placeholder-slate-400"
-                      ref={chatInputRef}
+                      className="w-full px-6 py-4 bg-white/70 backdrop-blur-sm border border-white/30 rounded-2xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-400 transition-all duration-200 shadow-lg placeholder-slate-400 resize-none"
+                      ref={chatInputRef as React.RefCallback<HTMLTextAreaElement>}
+                      rows={1}
+                      style={{ minHeight: '48px', maxHeight: '160px', overflowY: 'auto' }}
                     />
                     <div className="absolute right-4 top-1/2 transform -translate-y-1/2 text-xs text-slate-400">
                       {/* Optional: add icons or hints here */}
