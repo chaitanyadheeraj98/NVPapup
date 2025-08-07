@@ -214,7 +214,7 @@ const DashboardPage: React.FC = () => {
               {loading && <div className="text-center text-slate-500">Loading...</div>}
             </div>
           </div>
-          {/* Chat Input Area - pinned to bottom, doesn't grow */}
+          {/* Chat Input Area - pinned to bottom, can grow */}
           <div className="bg-white/80 backdrop-blur-lg border-t border-white/20 p-6 rounded-t-2xl shadow-lg shrink-0">
             <div className="max-w-4xl mx-auto">
               {/* Input Header */}

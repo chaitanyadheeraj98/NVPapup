@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Journal from '../models/Journal';
 import User from '../models/User';
+import axios from 'axios';
+import { extractPapcorns } from '../utils/papcornExtractor';
 
 // Helper to check for valid MongoDB ObjectId
 function isValidObjectId(id: string | undefined): boolean {
@@ -70,6 +72,22 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       });
     }
 
+    // 1. Get AI tags from summarizeConversation endpoint
+    let aiTags: string[] = [];
+    try {
+      const aiRes = await axios.post(
+        `${process.env.API_BASE_URL || 'http://localhost:5000'}/api/ai/summarize`,
+        { conversation: [{ role: 'user', content }] }
+      );
+      aiTags = aiRes.data.tags || [];
+    } catch (err) {
+      console.error('AI tag extraction failed:', err);
+      aiTags = [];
+    }
+
+    // 2. Combine with extractPapcorns
+    const papcorns = extractPapcorns(content, aiTags);
+
     const journal = new Journal({
       userId,
       title,
@@ -85,12 +103,16 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     await User.findByIdAndUpdate(userId, {
       $inc: { journalCount: 1 }
     });
-    await User.updatePapcornsFromJournal(userId, journal.content);
+
+    // 3. Save papcorns to user profile/interests
+    await User.findByIdAndUpdate(userId, {
+      $addToSet: { interests: { $each: papcorns } }
+    });
 
     res.status(201).json({
       success: true,
       message: 'Journal entry created successfully',
-      data: { journal }
+      data: { journal, papcorns }
     });
 
   } catch (error) {

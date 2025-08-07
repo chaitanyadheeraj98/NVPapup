@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import axios from 'axios';
+import { extractPapcorns } from '../utils/papcornExtractor'; // <-- Add this import
 
 const GEMINI_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
@@ -90,10 +91,15 @@ Extract 3-6 relevant tags from the conversation content. dont use generic tags l
     const summary = summaryMatch ? summaryMatch[1].trim() : '';
     const tags = tagsMatch ? tagsMatch[1].split(',').map((tag: string) => tag.trim()).filter(Boolean) : [];
 
+    // Combine AI tags and extracted keywords using papcornExtractor
+    // You can use either the summary or the full conversation as the text source
+    const conversationText = (conversation as ConversationMessage[]).map(msg => msg.content).join(' ');
+    const papcorns = extractPapcorns(conversationText, tags);
+
     if (!headline && !summary) {
-      res.json({ headline: '', summary: `No summary from ${assistantName}.`, tags: [], assistant: assistantName });
+      res.json({ headline: '', summary: `No summary from ${assistantName}.`, tags: [], papcorns: [], assistant: assistantName });
     } else {
-      res.json({ headline, summary, tags, assistant: assistantName });
+      res.json({ headline, summary, tags, papcorns, assistant: assistantName });
     }
 
   } catch (error: unknown) {
