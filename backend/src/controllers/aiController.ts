@@ -1,6 +1,6 @@
 import { Request, Response } from 'express';
 import axios from 'axios';
-import { extractPapcorns } from '../utils/papcornExtractor'; // <-- Add this import
+import { extractPapcorns } from '../utils/papcornExtractor';
 
 const GEMINI_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
@@ -11,6 +11,16 @@ type ConversationMessage = {
 };
 
 const assistantName = 'Ria';
+
+function isAxiosError(error: unknown): error is { response?: { data?: unknown }; message?: string } {
+  // Basic type guard for AxiosError (not type safe for all props, but enough for logging)
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'isAxiosError' in error &&
+    (error as Record<string, unknown>).isAxiosError === true
+  );
+}
 
 const chatWithAI = async (req: Request, res: Response) => {
   try {
@@ -37,12 +47,16 @@ Always end with a gentle question or supportive follow-up. Always ask one questi
       }
     );
 
+    const data = response.data as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+
     const aiMessage =
-      response.data.candidates?.[0]?.content?.parts?.[0]?.text || `No response from ${assistantName}.`;
+      data.candidates?.[0]?.content?.parts?.[0]?.text || `No response from ${assistantName}.`;
     res.json({ aiMessage, assistant: assistantName });
 
   } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
+    if (isAxiosError(error)) {
       console.error(`${assistantName} chat error:`, error.response?.data || error.message || error);
     } else if (error instanceof Error) {
       console.error(`${assistantName} chat error:`, error.message);
@@ -81,7 +95,11 @@ Extract 3-6 relevant tags from the conversation content. dont use generic tags l
       }
     );
 
-    const aiText = response.data.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const data = response.data as {
+      candidates?: { content?: { parts?: { text?: string }[] } }[];
+    };
+
+    const aiText = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
     // Parse headline, summary, and tags from AI response
     const headlineMatch = aiText.match(/HEADLINE:\s*(.*)/i);
     const summaryMatch = aiText.match(/SUMMARY:\s*([\s\S]*?)\nTAGS:/i);
@@ -92,7 +110,6 @@ Extract 3-6 relevant tags from the conversation content. dont use generic tags l
     const tags = tagsMatch ? tagsMatch[1].split(',').map((tag: string) => tag.trim()).filter(Boolean) : [];
 
     // Combine AI tags and extracted keywords using papcornExtractor
-    // You can use either the summary or the full conversation as the text source
     const conversationText = (conversation as ConversationMessage[]).map(msg => msg.content).join(' ');
     const papcorns = extractPapcorns(conversationText, tags);
 
@@ -103,7 +120,7 @@ Extract 3-6 relevant tags from the conversation content. dont use generic tags l
     }
 
   } catch (error: unknown) {
-    if (axios.isAxiosError(error)) {
+    if (isAxiosError(error)) {
       console.error(`${assistantName} summarization error:`, error.response?.data || error.message || error);
     } else if (error instanceof Error) {
       console.error(`${assistantName} summarization error:`, error.message);

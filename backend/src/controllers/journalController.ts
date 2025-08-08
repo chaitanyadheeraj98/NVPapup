@@ -13,7 +13,7 @@ function isValidObjectId(id: string | undefined): boolean {
 // Get all journal entries for user
 export const getJournals = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    const userId = req.user?.id;
+    const userId = req.user?.id; 
     if (!userId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
@@ -79,7 +79,8 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
         `${process.env.API_BASE_URL || 'http://localhost:5000'}/api/ai/summarize`,
         { conversation: [{ role: 'user', content }] }
       );
-      aiTags = aiRes.data.tags || [];
+      const data = aiRes.data as { tags?: string[] };
+      aiTags = data.tags || [];
     } catch (err) {
       console.error('AI tag extraction failed:', err);
       aiTags = [];

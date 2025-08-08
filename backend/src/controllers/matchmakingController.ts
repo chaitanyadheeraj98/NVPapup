@@ -21,7 +21,8 @@ async function embed(tags: string[]): Promise<number[]> {
       }
     );
     // Adjust this line if Gemini's response structure changes
-    return response.data.embedding.values || Array(384).fill(0);
+    const data = response.data as { embedding?: { values?: number[] } };
+    return data.embedding?.values || Array(384).fill(0);
   } catch (error) {
     console.error('Gemini embedding API error:', error);
     return Array(384).fill(0);
