@@ -38,7 +38,7 @@ export default function WalletPage() {
       <div className="p-8 space-y-6">
         <div className="bg-white/90 rounded-3xl shadow-2xl border border-white/30 p-6">
           <h1 className="text-3xl font-bold">PapWallet</h1>
-          <p className="text-slate-600">Your playful, non-monetary credits</p>
+          <p className="text-slate-600">Your playful credits</p>
           <div className="mt-4 inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white">
             <span className="text-lg font-semibold">{balance} credits</span>
           </div>

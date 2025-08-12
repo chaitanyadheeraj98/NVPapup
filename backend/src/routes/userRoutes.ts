@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getUserProfile, updateUserProfile } from '../controllers/userController';
+import { deleteUserAccount } from '../controllers/deleteUserController';
 import { authenticateToken } from '../middleware/auth';
 import User from '../models/User';
 
@@ -9,6 +10,10 @@ const router = Router();
 router.get('/profile', authenticateToken, getUserProfile);
 
 // Update user profile
+
+// Delete user profile and all related data
+router.delete('/profile', authenticateToken, deleteUserAccount);
+
 router.put('/profile', authenticateToken, updateUserProfile);
 
 // Get match progress for the authenticated user

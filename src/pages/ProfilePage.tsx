@@ -350,6 +350,31 @@ const ProfilePage: React.FC = () => {
                   >
                     Save Changes
                   </button>
+                  {/* Delete Account Button */}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (
+                        window.confirm(
+                          'Are you sure you want to delete your account? This action cannot be undone.'
+                        )
+                      ) {
+                        try {
+                          const token = localStorage.getItem('papup_token');
+                          await axios.delete(`${API_BASE_URL}/api/user/profile`, {
+                            headers: { Authorization: `Bearer ${token}` },
+                          });
+                          localStorage.removeItem('papup_token');
+                          navigate('/login');
+                        } catch {
+                          alert('Failed to delete account. Please try again.');
+                        }
+                      }
+                    }}
+                    className="px-6 py-3 bg-red-600 hover:bg-red-700 text-white font-medium rounded-xl transition-all duration-200"
+                  >
+                    Delete Account
+                  </button>
                 </div>
               )}
             </form>
