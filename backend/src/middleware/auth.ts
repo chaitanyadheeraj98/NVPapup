@@ -113,3 +113,13 @@ export const optionalAuth = async (
     next();
   }
 };
+
+export const auth = (req: Request, res: Response, next: NextFunction): void => {
+  // authentication logic here
+  next();
+};
+
+// To enable CORS, configure it in your main server file (e.g., app.ts or index.ts):
+// import cors from 'cors';
+// app.use(cors({ origin: 'http://localhost:5173', credentials: true }));
+

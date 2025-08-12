@@ -6,6 +6,7 @@ import userRoutes from './userRoutes';
 import papsRoutes from './papsRoutes';
 import matchmakingRoutes from './matchmakingRoutes';
 import chatRoutes from './chatRoutes'; // <-- Add this import
+import walletRoutes from './walletRoutes';
 
 const router = Router();
 
@@ -28,6 +29,7 @@ router.use('/user', userRoutes);
 router.use('/paps', papsRoutes);
 router.use('/matchmaking', matchmakingRoutes);
 router.use('/chat', chatRoutes); // <-- Register chat routes
+router.use('/wallet', walletRoutes);
 
 // 404 handler for unmatched API routes
 router.use('*', (req, res) => {

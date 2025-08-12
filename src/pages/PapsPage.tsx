@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
+import { API_BASE_URL } from '../config';
 
 interface PapUser {
   id: string;
@@ -41,7 +42,7 @@ const PapsPage: React.FC = () => {
       try {
         setLoading(true);
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get('http://localhost:5001/api/matchmaking', {
+        const res = await axios.get(`${API_BASE_URL}/api/matchmaking`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         // Only keep users with a matchPercentage > 0
@@ -85,11 +86,11 @@ const PapsPage: React.FC = () => {
   };
 
   const filteredPaps = papSuggestions.filter(pap => {
-  // Sanitize searchTerm: trim and normalize whitespace
-  const sanitizedSearchTerm = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
-  const matchesSearch = pap.name.toLowerCase().includes(sanitizedSearchTerm) ||
-                       pap.bio.toLowerCase().includes(sanitizedSearchTerm) ||
-                       pap.interests.some(interest => interest.toLowerCase().includes(sanitizedSearchTerm));
+    // Sanitize searchTerm: trim and normalize whitespace
+    const sanitizedSearchTerm = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
+    const matchesSearch = pap.name.toLowerCase().includes(sanitizedSearchTerm) ||
+      pap.bio.toLowerCase().includes(sanitizedSearchTerm) ||
+      pap.interests.some(interest => interest.toLowerCase().includes(sanitizedSearchTerm));
     
     switch (selectedFilter) {
       case 'high-match':

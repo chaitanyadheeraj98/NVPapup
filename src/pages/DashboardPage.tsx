@@ -5,6 +5,7 @@ import axios from 'axios';
 import MoodModal from '../components/MoodModal';
 import MatchProgressBar from '../components/MatchProgressBar';
 import CreditsOverlay from '../components/CreditsOverlay';
+import { API_BASE_URL } from '../config';
 
 interface ConversationMessage {
   role: string;
@@ -29,7 +30,7 @@ const DashboardPage: React.FC = () => {
   const [moodModalOpen, setMoodModalOpen] = useState(false);
   const [pendingSummary, setPendingSummary] = useState<string | null>(null);
   const [pendingHeadline, setPendingHeadline] = useState<string | null>(null);
-  const [pendingTags, setPendingTags] = useState<string[]>([]); // <-- Add state for tags
+  const [pendingTags, setPendingTags] = useState<string[]>([]);
 
   const [showCreditsOverlay, setShowCreditsOverlay] = useState(false);
   const [earnedCredits, setEarnedCredits] = useState<number>(0);
@@ -40,7 +41,7 @@ const DashboardPage: React.FC = () => {
   const sendChatToAI = async (conversation: ConversationMessage[]) => {
     const token = localStorage.getItem('papup_token');
     const res = await axios.post(
-      'http://localhost:5001/api/ai/chat',
+      `${API_BASE_URL}/api/ai/chat`,
       { conversation },
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -50,7 +51,7 @@ const DashboardPage: React.FC = () => {
   const summarizeConversation = async (conversation: ConversationMessage[]) => {
     const token = localStorage.getItem('papup_token');
     const res = await axios.post(
-      'http://localhost:5001/api/ai/summarize',
+      `${API_BASE_URL}/api/ai/summarize`,
       { conversation },
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -61,13 +62,13 @@ const DashboardPage: React.FC = () => {
   const saveJournalEntry = async (headline: string, summary: string, mood: string, tags: string[]) => {
     const token = localStorage.getItem('papup_token');
     const res = await axios.post(
-      'http://localhost:5001/api/journal',
+      `${API_BASE_URL}/api/journal`,
       {
         title: headline,
         content: summary,
         mood,
         tags,
-        isPrivate: true
+        privacy: 'private'
       },
       { headers: { Authorization: `Bearer ${token}` } }
     );
@@ -76,7 +77,6 @@ const DashboardPage: React.FC = () => {
 
   // Handler for sending chat input
   const handleSend = useCallback(async () => {
-    // Sanitize chatInput: trim and normalize whitespace
     const sanitizedInput = chatInput.trim().replace(/\s+/g, ' ');
     if (!sanitizedInput) return;
     const updatedConversation = [
@@ -104,7 +104,7 @@ const DashboardPage: React.FC = () => {
       const result = await summarizeConversation(conversation);
       setPendingHeadline(result.headline);
       setPendingSummary(result.summary);
-      setPendingTags(result.tags); // <-- Store tags here
+      setPendingTags(result.tags);
       setMoodModalOpen(true);
     } finally {
       setLoading(false);
@@ -129,8 +129,6 @@ const DashboardPage: React.FC = () => {
     }
   }, [pendingSummary, pendingHeadline, pendingTags]);
 
-
-  // Ref for chat input
   const chatInputRef = useCallback((node: HTMLInputElement | null) => {
     if (node) {
       // No-op, just for scrolling
@@ -211,7 +209,6 @@ const DashboardPage: React.FC = () => {
             {/* Conversation display */}
             <div className="mb-6 max-w-2xl mx-auto w-full">
               {conversation.map((msg, idx) => {
-                // Sanitize displayed message content
                 const safeContent = msg.content.trim().replace(/\s+/g, ' ');
                 return (
                   <div

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
+import { API_BASE_URL } from '../config';
 
 interface JournalEntry {
   _id: string;
@@ -29,7 +30,7 @@ const JournalPage: React.FC = () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token');
-        const response = await axios.get('http://localhost:5001/api/journal', {
+        const response = await axios.get(`${API_BASE_URL}/api/journal`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         const entries = response.data.data.journals || [];

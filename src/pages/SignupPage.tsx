@@ -2,6 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as yup from 'yup';
+import { API_BASE_URL } from '../config'; // <-- added
 
 interface SignupFormData {
   fullName: string;
@@ -117,7 +118,7 @@ const SignupPage = () => {
 
     try {
       const response = await axios.post(
-        'http://localhost:5001/api/auth/register',
+        `${API_BASE_URL}/api/auth/register`, // <-- updated
         sanitizedData
       );
       console.log(response.data); // Use response data if needed

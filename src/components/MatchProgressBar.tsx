@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { API_BASE_URL } from '../config';
 
 interface MatchProgressData {
   journalCredits: number;
@@ -16,7 +17,7 @@ const MatchProgressBar: React.FC = () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token') || '';
-        const res = await fetch('http://localhost:5001/api/user/match-progress', {
+        const res = await fetch(`${API_BASE_URL}/api/user/match-progress`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${token}`,

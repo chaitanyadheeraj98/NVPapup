@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
+import { API_BASE_URL } from '../config';
 
 const EditJournalPage: React.FC = () => {
   const { id } = useParams();
@@ -15,7 +16,7 @@ const EditJournalPage: React.FC = () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`http://localhost:5001/api/journal/${id}`, {
+        const res = await axios.get(`${API_BASE_URL}/api/journal/${id}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         setTitle(res.data.data.journal.title);
@@ -38,7 +39,7 @@ const EditJournalPage: React.FC = () => {
     try {
       const token = localStorage.getItem('papup_token');
       await axios.put(
-        `http://localhost:5001/api/journal/${id}`,
+        `${API_BASE_URL}/api/journal/${id}`,
         { title: sanitizedTitle, content: sanitizedContent },
         { headers: { Authorization: `Bearer ${token}` } }
       );

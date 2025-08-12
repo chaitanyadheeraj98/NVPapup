@@ -4,6 +4,7 @@ import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import DashboardLayout from '../components/DashboardLayout';
+import { API_BASE_URL } from '../config';
 
 interface JournalEntry {
   _id: string;
@@ -23,8 +24,6 @@ const moodMap: Record<string, { emoji: string; color: string }> = {
   anxious:  { emoji: '😰', color: 'from-red-400 to-red-700' },
 };
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001/api';
-
 const JournalDetailPage: React.FC = () => {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -39,7 +38,7 @@ const JournalDetailPage: React.FC = () => {
       setError(null);
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`${API_BASE_URL}/journal/${id}`, {
+        const res = await axios.get(`${API_BASE_URL}/api/journal/${id}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setJournal(res.data.data.journal);

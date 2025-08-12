@@ -3,8 +3,9 @@ import { useState, useEffect, useRef } from 'react';
 import { io, Socket } from 'socket.io-client';
 import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
+import { API_BASE_URL } from '../config';
 
-const SOCKET_URL = 'http://localhost:5001'; // Update if your backend runs elsewhere
+const SOCKET_URL = API_BASE_URL; // Use the same base for socket
 
 const ChatPage: React.FC = () => {
   const { papId } = useParams<{ papId: string }>();
@@ -20,7 +21,7 @@ const ChatPage: React.FC = () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`/api/chat/${papId}`, {
+        const res = await axios.get(`${API_BASE_URL}/api/chat/${papId}`, {
           headers: { Authorization: `Bearer ${token}` }
         });
         setMessages(res.data.messages || []);
@@ -71,7 +72,7 @@ const ChatPage: React.FC = () => {
     try {
       const token = localStorage.getItem('papup_token');
       await axios.post(
-        `/api/chat/${papId}`,
+        `${API_BASE_URL}/api/chat/${papId}`,
         { text: sanitizedMessage },
         { headers: { Authorization: `Bearer ${token}` } }
       );

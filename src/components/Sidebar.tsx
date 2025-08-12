@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { logout } from '../utils/frontauth'; // adjust path if needed
+import { API_BASE_URL } from '../config'; // <-- added
 
 interface SidebarProps {
   onLogout: () => void;
@@ -18,7 +20,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
     const fetchProfile = async () => {
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get('http://localhost:5001/api/user/profile', {
+        const res = await axios.get(`${API_BASE_URL}/api/user/profile`, { // <-- updated
           headers: { Authorization: `Bearer ${token}` },
         });
         setProfile({
@@ -34,8 +36,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
   }, []);
 
   const handleLogout = () => {
-    alert("You have been logged out.");
-    onLogout();
+    logout(navigate);
+    if (onLogout) onLogout();
   };
 
   const handleProfileClick = () => {
@@ -56,6 +58,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
 
   const handleNewEntry = () => {
     navigate('/dashboard');
+  };
+
+  const handleWalletClick = () => {
+    navigate('/wallet');
   };
 
   return (
@@ -113,6 +119,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
               </svg>
             </div>
             <span className="font-medium">Paps</span>
+          </button>
+
+          <button
+            onClick={handleWalletClick}
+            className="w-full text-left p-3 rounded-xl text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all duration-200 flex items-center space-x-3 group"
+          >
+            <div className="w-5 h-5 rounded-lg bg-slate-600 group-hover:bg-emerald-500 transition-colors flex items-center justify-center">
+              <svg className="w-3 h-3" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 7a2 2 0 012-2h14a1 1 0 010 2H5v10a2 2 0 01-2-2V7zm18 2H9a2 2 0 00-2 2v4a2 2 0 002 2h12a2 2 0 002-2v-4a2 2 0 00-2-2zm-3 3a1 1 0 000 2h2a1 1 0 000-2h-2z" />
+              </svg>
+            </div>
+            <span className="font-medium">PapWallet</span>
           </button>
         </nav>
 

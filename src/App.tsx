@@ -10,6 +10,7 @@ import EditJournalPage from './pages/EditJournalPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 import ChatPage from './pages/ChatPage';
+import WalletPage from './pages/WalletPage';
 
 function App() {
   return (
@@ -66,12 +67,21 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/chat/:papId" 
-        element={
-          <ProtectedRoute>
-            <ChatPage />
-          </ProtectedRoute>
-        } 
+        <Route
+          path="/chat/:papId"
+          element={
+            <ProtectedRoute>
+              <ChatPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/wallet"
+          element={
+            <ProtectedRoute>
+              <WalletPage />
+            </ProtectedRoute>
+          }
         />
       </Routes>
     </Router>

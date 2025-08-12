@@ -26,12 +26,37 @@ export interface IUser extends Document {
   creditsToMatch: number;         // Credits required to unlock a match
   comparePassword(candidatePassword: string): Promise<boolean>;
   matchProgress?: number; // Add this line
+  credits?: number;
+  walletTransactions?: IWalletTxn[];
 }
 
 // Add this interface for statics
 export interface IUserModel extends Model<IUser> {
   updatePapcornsFromJournal(userId: string, journalText: string): Promise<void>;
 }
+
+// Add WalletTxn interface
+export interface IWalletTxn {
+  _id?: string;
+  type: 'earn' | 'spend';
+  amount: number;
+  source: 'journal' | 'streak' | 'referral' | 'bonus' | 'shop';
+  refId?: string;
+  note?: string;
+  balanceAfter: number;
+  createdAt?: Date;
+}
+
+// WalletTxnSchema
+const WalletTxnSchema = new mongoose.Schema({
+  type: { type: String, enum: ['earn', 'spend'], required: true },
+  amount: { type: Number, required: true, min: 1 },
+  source: { type: String, enum: ['journal', 'streak', 'referral', 'bonus', 'shop'], required: true },
+  refId: { type: String },
+  note: { type: String },
+  balanceAfter: { type: Number, required: true },
+  createdAt: { type: Date, default: Date.now }
+}, { _id: true });
 
 const UserSchema: Schema<IUser> = new Schema({
   name: {
@@ -114,6 +139,8 @@ const UserSchema: Schema<IUser> = new Schema({
     type: Number,
     default: 100 // You can adjust this default as needed
   },
+  credits: { type: Number, default: 0 }, // Add this line
+  walletTransactions: { type: [WalletTxnSchema], default: [] }, // Add this line
 }, {
   timestamps: true
 });

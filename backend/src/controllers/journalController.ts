@@ -23,14 +23,15 @@ function scoreJournalQuality(content: string): number {
 // Get all journal entries for user
 export const getJournals = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    const userId = req.user?.id; 
+    const userId = req.user?.id;
     if (!userId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
+    const ownerId = new mongoose.Types.ObjectId(userId);
     const { page = 1, limit = 10, tag, mood } = req.query;
 
     // Build filter
-    const filter: Record<string, unknown> = { userId };
+    const filter: Record<string, unknown> = { userId: ownerId };
     if (tag) filter.tags = { $in: [tag] };
     if (mood) filter.mood = mood;
 
@@ -73,6 +74,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     if (!userId) {
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
+    const ownerId = new mongoose.Types.ObjectId(userId);
 
     // Validation
     if (!title || !content) {
@@ -100,7 +102,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     const papcorns = extractPapcorns(content, aiTags);
 
     const journal = new Journal({
-      userId,
+      userId: ownerId,
       title,
       content,
       mood,
@@ -117,7 +119,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     let scoredBy: 'gemini' | 'heuristic' = 'heuristic';
 
     try {
-      const r = await scoreJournalWithGemini(content); // Score the same text you store
+      const r = await scoreJournalWithGemini(content);
       qualityScore = r.score;
       qualityReasons = r.reasons || [];
       qualityFlags = r.flags || [];
@@ -139,18 +141,42 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       creditsToAdd = Math.min(creditsToAdd, 1);
     }
 
-    // Persist the score on the journal (optional but useful for audits/UX)
+    // Persist the score on the journal
     await Journal.findByIdAndUpdate(journal._id, {
       $set: { qualityScore, qualityFlags, qualityReasons, scoredBy }
     });
 
-    // Update the user’s credits
-    await User.findByIdAndUpdate(userId, {
-      $inc: { journalCount: 1, journalCredits: creditsToAdd }
-    });
+    // --- Wallet update: increment credits and push transaction ---
+    if (creditsToAdd > 0) {
+      // First, increment credits and other counters
+      await User.findByIdAndUpdate(ownerId, {
+        $inc: { journalCount: 1, journalCredits: creditsToAdd, credits: creditsToAdd }
+      });
+
+      // Then, fetch the updated user to get the correct balance
+      const updatedUser = await User.findById(ownerId);
+
+      // Now push the wallet transaction with the correct balanceAfter
+      await User.findByIdAndUpdate(ownerId, {
+        $push: {
+          walletTransactions: {
+            type: 'earn',
+            amount: creditsToAdd,
+            source: 'journal',
+            refId: (journal._id as mongoose.Types.ObjectId).toString(),
+            note: `Journal: ${title}`,
+            balanceAfter: updatedUser?.credits ?? creditsToAdd,
+            createdAt: new Date()
+          }
+        }
+      });
+    } else {
+      // Still increment journalCount for stats
+      await User.findByIdAndUpdate(ownerId, { $inc: { journalCount: 1 } });
+    }
 
     // 3. Save papcorns to user profile/interests
-    await User.findByIdAndUpdate(userId, {
+    await User.findByIdAndUpdate(ownerId, {
       $addToSet: { interests: { $each: papcorns } }
     });
 
@@ -181,10 +207,11 @@ export const getJournal = async (req: Request, res: Response): Promise<Response 
     if (!isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     }
+    const ownerId = new mongoose.Types.ObjectId(userId);
 
     const journal = await Journal.findOne({
       _id: id,
-      userId
+      userId: ownerId
     }).select('-__v').lean();
 
     if (!journal) {
@@ -210,9 +237,10 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
     if (!isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     }
+    const ownerId = new mongoose.Types.ObjectId(userId);
 
     const journal = await Journal.findOneAndUpdate(
-      { _id: id, userId },
+      { _id: id, userId: ownerId },
       {
         ...(title && { title }),
         ...(content && { content }),
@@ -229,7 +257,7 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
         message: 'Journal entry not found'
       });
     }
-    await User.updatePapcornsFromJournal(userId, journal.content);
+    await User.updatePapcornsFromJournal(ownerId.toString(), journal.content);
     res.json({
       success: true,
       message: 'Journal entry updated successfully',
@@ -257,8 +285,9 @@ export const deleteJournal = async (req: Request, res: Response): Promise<Respon
     if (!isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     }
+    const ownerId = new mongoose.Types.ObjectId(userId);
 
-    const journal = await Journal.findOneAndDelete({ _id: id, userId });
+    const journal = await Journal.findOneAndDelete({ _id: id, userId: ownerId });
 
     if (!journal) {
       return res.status(404).json({
@@ -268,7 +297,7 @@ export const deleteJournal = async (req: Request, res: Response): Promise<Respon
     }
 
     // Update user's journal count
-    await User.findByIdAndUpdate(userId, {
+    await User.findByIdAndUpdate(ownerId, {
       $inc: { journalCount: -1 }
     });
 
@@ -292,11 +321,12 @@ export const submitJournal = async (req: Request, res: Response): Promise<Respon
       return res.status(401).json({ message: 'Unauthorized' });
     }
     const userId = req.user._id;
+    const ownerId = new mongoose.Types.ObjectId(userId);
     // Save the journal entry logic...
 
     // Increment journalCredits for the user
     const user = await User.findByIdAndUpdate(
-      userId,
+      ownerId,
       { $inc: { journalCredits: 1, journalCount: 1 } }, // Optionally increment journalCount too
       { new: true }
     );

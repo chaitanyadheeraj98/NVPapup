@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
+import { API_BASE_URL } from '../config'; // <-- added
 import type { JournalEntry } from '../types.ts'; // Adjust path/type as needed
 
 const ProfilePage: React.FC = () => {
@@ -41,7 +42,7 @@ const ProfilePage: React.FC = () => {
     const fetchProfile = async () => {
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get('http://localhost:5001/api/user/profile', {
+        const res = await axios.get(`${API_BASE_URL}/api/user/profile`, { // <-- updated
           headers: { Authorization: `Bearer ${token}` }
         });
         // Adjust this line based on your actual API response:
@@ -81,7 +82,7 @@ const ProfilePage: React.FC = () => {
     const fetchJournalStats = async () => {
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get('http://localhost:5001/api/journal', {
+        const res = await axios.get(`${API_BASE_URL}/api/journal`, { // <-- updated
           headers: { Authorization: `Bearer ${token}` }
         });
         const entries: JournalEntry[] = res.data.data.journals || [];
@@ -141,7 +142,7 @@ const ProfilePage: React.FC = () => {
       // Add other fields as needed
     };
     const token = localStorage.getItem('papup_token');
-    axios.put('http://localhost:5001/api/user/profile', sanitizedProfile, {
+    axios.put(`${API_BASE_URL}/api/user/profile`, sanitizedProfile, { // <-- updated
       headers: { Authorization: `Bearer ${token}` }
     })
       .then(() => {
