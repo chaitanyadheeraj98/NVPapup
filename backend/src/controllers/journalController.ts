@@ -4,10 +4,20 @@ import Journal from '../models/Journal';
 import User from '../models/User';
 import axios from 'axios';
 import { extractPapcorns } from '../utils/papcornExtractor';
+import { scoreJournalWithGemini } from '../utils/aiScoring';
 
 // Helper to check for valid MongoDB ObjectId
 function isValidObjectId(id: string | undefined): boolean {
   return !!id && mongoose.Types.ObjectId.isValid(id);
+}
+
+// Heuristic fallback scoring
+function scoreJournalQuality(content: string): number {
+  let score = 0;
+  if (content.length > 200) score += 1;
+  if (content.length > 500) score += 1;
+  if (/\b(reflect|learn|feel|goal|challenge)\b/i.test(content)) score += 1;
+  return score;
 }
 
 // Get all journal entries for user
@@ -100,9 +110,43 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
 
     await journal.save();
 
-    // Update user's journal count
+    // --- Quality scoring: Gemini first, fallback to heuristic ---
+    let qualityScore = 0;
+    let qualityReasons: string[] = [];
+    let qualityFlags: string[] = [];
+    let scoredBy: 'gemini' | 'heuristic' = 'heuristic';
+
+    try {
+      const r = await scoreJournalWithGemini(content); // Score the same text you store
+      qualityScore = r.score;
+      qualityReasons = r.reasons || [];
+      qualityFlags = r.flags || [];
+      scoredBy = 'gemini';
+    } catch (e) {
+      console.error('Gemini scoring failed, using heuristic:', e);
+      qualityScore = scoreJournalQuality(content);
+      scoredBy = 'heuristic';
+    }
+
+    // Map score → credits
+    let creditsToAdd = 0;
+    if (qualityScore >= 3) creditsToAdd = 1;
+    if (qualityScore >= 6) creditsToAdd = 2;
+    if (qualityScore >= 9) creditsToAdd = 3;
+
+    // Anti-abuse clamps
+    if (qualityFlags.includes('too_short') || qualityFlags.includes('spammy')) {
+      creditsToAdd = Math.min(creditsToAdd, 1);
+    }
+
+    // Persist the score on the journal (optional but useful for audits/UX)
+    await Journal.findByIdAndUpdate(journal._id, {
+      $set: { qualityScore, qualityFlags, qualityReasons, scoredBy }
+    });
+
+    // Update the user’s credits
     await User.findByIdAndUpdate(userId, {
-      $inc: { journalCount: 1 }
+      $inc: { journalCount: 1, journalCredits: creditsToAdd }
     });
 
     // 3. Save papcorns to user profile/interests
@@ -112,8 +156,8 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
 
     res.status(201).json({
       success: true,
-      message: 'Journal entry created successfully',
-      data: { journal, papcorns }
+      message: `Journal entry created successfully${creditsToAdd ? ` (+${creditsToAdd} credit${creditsToAdd > 1 ? 's' : ''})` : ''}`,
+      data: { journal, papcorns, qualityScore, qualityReasons, qualityFlags, creditsToAdd }
     });
 
   } catch (error) {
@@ -239,5 +283,26 @@ export const deleteJournal = async (req: Request, res: Response): Promise<Respon
       success: false,
       message: 'Server error deleting journal entry'
     });
+  }
+};
+
+export const submitJournal = async (req: Request, res: Response): Promise<Response | void> => {
+  try {
+    if (!req.user || !req.user._id) {
+      return res.status(401).json({ message: 'Unauthorized' });
+    }
+    const userId = req.user._id;
+    // Save the journal entry logic...
+
+    // Increment journalCredits for the user
+    const user = await User.findByIdAndUpdate(
+      userId,
+      { $inc: { journalCredits: 1, journalCount: 1 } }, // Optionally increment journalCount too
+      { new: true }
+    );
+
+    res.status(201).json({ message: 'Journal submitted', journalCredits: user?.journalCredits });
+  } catch {
+    res.status(500).json({ message: 'Failed to submit journal' });
   }
 };

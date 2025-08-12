@@ -9,6 +9,10 @@ export interface IJournal extends Document {
   isPrivate: boolean;
   createdAt: Date;
   updatedAt: Date;
+  qualityScore: number;
+  qualityFlags: string[];
+  qualityReasons: string[];
+  scoredBy: 'heuristic' | 'gemini';
 }
 
 const journalSchema = new Schema<IJournal>({
@@ -46,6 +50,23 @@ const journalSchema = new Schema<IJournal>({
   isPrivate: {
     type: Boolean,
     default: true
+  },
+  qualityScore: {
+    type: Number,
+    default: 0
+  },
+  qualityFlags: {
+    type: [String],
+    default: []
+  },
+  qualityReasons: {
+    type: [String],
+    default: []
+  },
+  scoredBy: {
+    type: String,
+    enum: ['heuristic', 'gemini'],
+    default: 'heuristic'
   }
 }, {
   timestamps: true

@@ -22,7 +22,10 @@ export interface IUser extends Document {
   lastActive: Date;
   journalCount: number;
   papcorns?: string[]; // Add this line
+  journalCredits: number;         // Number of credits earned
+  creditsToMatch: number;         // Credits required to unlock a match
   comparePassword(candidatePassword: string): Promise<boolean>;
+  matchProgress?: number; // Add this line
 }
 
 // Add this interface for statics
@@ -103,6 +106,14 @@ const UserSchema: Schema<IUser> = new Schema({
     default: 0
   },
   papcorns: { type: [String], default: [] }, // Add this line
+  journalCredits: {
+    type: Number,
+    default: 0
+  },
+  creditsToMatch: {
+    type: Number,
+    default: 100 // You can adjust this default as needed
+  },
 }, {
   timestamps: true
 });
@@ -126,6 +137,16 @@ UserSchema.statics.updatePapcornsFromJournal = async function(userId: string, jo
   const papcorns = extractPapcorns(journalText);
   await this.findByIdAndUpdate(userId, { papcorns });
 };
+
+// Add a virtual property for progress percentage
+UserSchema.virtual('matchProgress').get(function (this: IUser) {
+  if (!this.creditsToMatch || this.creditsToMatch === 0) return 0;
+  return Math.min(100, Math.round((this.journalCredits / this.creditsToMatch) * 100));
+});
+
+// Ensure virtuals are included in toJSON
+UserSchema.set('toJSON', { virtuals: true });
+UserSchema.set('toObject', { virtuals: true });
 
 // Use IUserModel for the model type
 export default mongoose.model<IUser, IUserModel>('User', UserSchema);

@@ -10,14 +10,13 @@ import { authenticateToken } from '../middleware/auth';
 
 const router = Router();
 
-// All other journal routes require authentication
-router.use(authenticateToken);
+// Journal submission route
+router.post('/', authenticateToken, createJournal); // <-- This is your main journal submission route
 
 // Journal CRUD operations
-router.get('/', getJournals);           // GET /api/journal
-router.post('/', createJournal);        // POST /api/journal
-router.get('/:id', getJournal);         // GET /api/journal/:id
-router.put('/:id', updateJournal);      // PUT /api/journal/:id
-router.delete('/:id', deleteJournal);   // DELETE /api/journal/:id
+router.get('/', authenticateToken, getJournals);           // GET /api/journal
+router.get('/:id', authenticateToken, getJournal);         // GET /api/journal/:id
+router.put('/:id', authenticateToken, updateJournal);      // PUT /api/journal/:id
+router.delete('/:id', authenticateToken, deleteJournal);   // DELETE /api/journal/:id
 
 export default router;

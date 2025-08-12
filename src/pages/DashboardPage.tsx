@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
 import MoodModal from '../components/MoodModal';
+import MatchProgressBar from '../components/MatchProgressBar';
+import CreditsOverlay from '../components/CreditsOverlay';
 
 interface ConversationMessage {
   role: string;
@@ -29,6 +31,10 @@ const DashboardPage: React.FC = () => {
   const [pendingHeadline, setPendingHeadline] = useState<string | null>(null);
   const [pendingTags, setPendingTags] = useState<string[]>([]); // <-- Add state for tags
 
+  const [showCreditsOverlay, setShowCreditsOverlay] = useState(false);
+  const [earnedCredits, setEarnedCredits] = useState<number>(0);
+  const [earnedQuality, setEarnedQuality] = useState<number | null>(null);
+
   const handleLogout = useCallback(() => navigate('/login'), [navigate]);
 
   const sendChatToAI = async (conversation: ConversationMessage[]) => {
@@ -51,20 +57,21 @@ const DashboardPage: React.FC = () => {
     return res.data as SummarizeResult; // { headline, summary }
   };
 
-  // Save journal entry with selected mood
+  // Save journal entry with selected mood (update to return backend data)
   const saveJournalEntry = async (headline: string, summary: string, mood: string, tags: string[]) => {
     const token = localStorage.getItem('papup_token');
-    await axios.post(
+    const res = await axios.post(
       'http://localhost:5001/api/journal',
       {
         title: headline,
         content: summary,
         mood,
-        tags, // <-- Now uses AI-generated tags!
+        tags,
         isPrivate: true
       },
       { headers: { Authorization: `Bearer ${token}` } }
     );
+    return res.data?.data;
   };
 
   // Handler for sending chat input
@@ -104,13 +111,16 @@ const DashboardPage: React.FC = () => {
     }
   }, [conversation]);
 
-  // Handler for confirming mood selection and saving entry
+  // Handler for confirming mood selection and saving entry (updated)
   const handleMoodConfirm = useCallback(async (mood: string) => {
     if (!pendingSummary || !pendingHeadline) return;
     setLoading(true);
     try {
-      await saveJournalEntry(pendingHeadline, pendingSummary, mood, pendingTags);
-      alert('Journal entry saved!');
+      const result = await saveJournalEntry(pendingHeadline, pendingSummary, mood, pendingTags);
+      window.dispatchEvent(new Event('progress:refresh'));
+      setEarnedCredits(result?.creditsToAdd ?? 0);
+      setEarnedQuality(typeof result?.qualityScore === 'number' ? result.qualityScore : null);
+      setShowCreditsOverlay(true);
       setMoodModalOpen(false);
       setPendingSummary(null);
       setPendingHeadline(null);
@@ -138,6 +148,13 @@ const DashboardPage: React.FC = () => {
   return (
     <>
       <DashboardLayout onLogout={handleLogout}>
+        {/* Credits Overlay */}
+        <CreditsOverlay
+          open={showCreditsOverlay}
+          onClose={() => setShowCreditsOverlay(false)}
+          credits={earnedCredits}
+          qualityScore={earnedQuality}
+        />
         <MoodModal
           open={moodModalOpen}
           onClose={() => { setMoodModalOpen(false); setPendingSummary(null); }}
@@ -166,9 +183,7 @@ const DashboardPage: React.FC = () => {
                 <h2 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-3">
                   Ria Journal Companion
                 </h2>
-                <p className="text-slate-600 leading-relaxed">
-                  Your personal journaling assistant Ria is ready to help you reflect, write, and discover new insights about yourself.
-                </p>
+                <MatchProgressBar />
               </div>
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="bg-white/50 backdrop-blur-sm rounded-xl p-3 border border-white/20">
