@@ -11,6 +11,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import './App.css';
 import ChatPage from './pages/ChatPage';
 import WalletPage from './pages/WalletPage';
+import PublicForum from './pages/PublicForumPage';
 
 function App() {
   return (
@@ -80,6 +81,14 @@ function App() {
           element={
             <ProtectedRoute>
               <WalletPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/public-forum"
+          element={
+            <ProtectedRoute>
+              <PublicForum />
             </ProtectedRoute>
           }
         />

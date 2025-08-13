@@ -64,6 +64,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
     navigate('/wallet');
   };
 
+  const handlePublicForumClick = () => {
+    navigate('/public-forum');
+  };
+
   return (
     <div className="fixed top-0 left-0 w-64 h-screen bg-gradient-to-b from-slate-900 to-slate-800 text-white flex flex-col shadow-xl z-30">
       {/* Header */}
@@ -131,6 +135,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
               </svg>
             </div>
             <span className="font-medium">PapWallet</span>
+          </button>
+
+          <button 
+            onClick={handlePublicForumClick}
+            className="w-full text-left p-3 rounded-xl text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all duration-200 flex items-center space-x-3 group"
+          >
+            <div className="w-5 h-5 rounded-lg bg-slate-600 group-hover:bg-yellow-500 transition-colors flex items-center justify-center">
+              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8h2a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2v-8a2 2 0 012-2h2M12 15v-6m0 0l-3 3m3-3l3 3" />
+              </svg>
+            </div>
+            <span className="font-medium">Public Forum</span>
           </button>
         </nav>
 
