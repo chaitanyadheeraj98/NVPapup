@@ -13,6 +13,13 @@ interface JournalEntry {
   tags: string[];
 }
 
+interface JournalStats {
+  totalEntries: number;
+  dayStreak: number;
+  totalWords: number;
+  avgMood: number;
+}
+
 const JournalPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
@@ -21,59 +28,65 @@ const JournalPage: React.FC = () => {
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // New state for stats
-  const [dayStreak, setDayStreak] = useState(0);
-  const [totalWords, setTotalWords] = useState(0);
+  // Synced stats state
+  const [stats, setStats] = useState<JournalStats>({
+    totalEntries: 0,
+    dayStreak: 0,
+    totalWords: 0,
+    avgMood: 0,
+  });
 
   useEffect(() => {
-    const fetchJournals = async () => {
+    const fetchJournalsAndStats = async () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token');
-        const response = await axios.get(`${API_BASE_URL}/api/journal`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        const entries = response.data.data.journals || [];
+        // Always send page and limit to avoid backend 400 error
+        const response = await axios.get(
+          `${API_BASE_URL}/api/journal?page=1&limit=100`,
+          { headers: { Authorization: `Bearer ${token}` } }
+        );
+        const entries = response.data.data?.journals || [];
         setJournalEntries(entries);
 
-        // Calculate day streak
-        const dates = entries
-          .map((entry: JournalEntry) => new Date(entry.date).setHours(0, 0, 0, 0))
-          .sort((a: number, b: number) => b - a);
+        // Fetch stats from backend (sync with Dashboard)
+        const statsRes = await axios.get(`${API_BASE_URL}/api/journal/stats`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (statsRes.data?.success && statsRes.data?.data) {
+          setStats(statsRes.data.data);
+        }
+      } catch (error: unknown) {
+        console.error(error);
+        let message = 'Failed to fetch journals or stats.';
 
-        let streak = 0;
-        const current = new Date();
-        current.setHours(0, 0, 0, 0);
+        interface AxiosError {
+          response?: {
+            data?: {
+              message?: string;
+            };
+          };
+          message?: string;
+        }
 
-        for (let i = 0; i < dates.length; i++) {
-          if (dates[i] === current.getTime()) {
-            streak++;
-            current.setDate(current.getDate() - 1);
-          } else if (dates[i] === current.getTime() - 86400000) {
-            streak++;
-            current.setDate(current.getDate() - 1);
-          } else {
-            break;
+        if (typeof error === 'object' && error !== null) {
+          const err = error as AxiosError;
+          if ('response' in err && typeof err.response?.data?.message === 'string') {
+            message += '\n' + err.response.data.message;
+          } else if ('message' in err && typeof err.message === 'string') {
+            message += '\n' + err.message;
           }
         }
-        setDayStreak(streak);
-
-        // Calculate total words
-        const words = entries.reduce(
-          (acc: number, entry: JournalEntry) =>
-            acc + (entry.content ? entry.content.split(/\s+/).filter(Boolean).length : 0),
-          0
-        );
-        setTotalWords(words);
-
-      } catch (error) {
-        console.error(error);
-        alert('Failed to fetch journals.');
+        alert(message);
       } finally {
         setLoading(false);
       }
     };
-    fetchJournals();
+    fetchJournalsAndStats();
+    // Listen for refresh events (e.g., after journal creation)
+    const refreshHandler = () => fetchJournalsAndStats();
+    window.addEventListener('progress:refresh', refreshHandler);
+    return () => window.removeEventListener('progress:refresh', refreshHandler);
   }, []);
 
   const handleLogout = () => navigate('/login');
@@ -103,7 +116,6 @@ const JournalPage: React.FC = () => {
   };
 
   const filteredEntries = journalEntries.filter(entry => {
-    // Sanitize searchTerm before filtering
     const sanitizedSearch = searchTerm.trim().toLowerCase();
     const matchesSearch = entry.title.toLowerCase().includes(sanitizedSearch) ||
       entry.content.toLowerCase().includes(sanitizedSearch) ||
@@ -149,18 +161,18 @@ const JournalPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Stats */}
+            {/* Synced Stats */}
             <div className="grid grid-cols-3 gap-6">
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">{filteredEntries.length}</div>
+                <div className="text-3xl font-bold text-slate-800">{stats.totalEntries}</div>
                 <div className="text-sm text-slate-500">Total Entries</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">{dayStreak}</div>
+                <div className="text-3xl font-bold text-slate-800">{stats.dayStreak}</div>
                 <div className="text-sm text-slate-500">Day Streak</div>
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-slate-800">{totalWords.toLocaleString()}</div>
+                <div className="text-3xl font-bold text-slate-800">{stats.totalWords.toLocaleString()}</div>
                 <div className="text-sm text-slate-500">Total Words</div>
               </div>
             </div>

@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
@@ -16,6 +16,14 @@ interface SummarizeResult {
   headline: string;
   summary: string;
   tags: string[];
+}
+
+interface JournalStats {
+  totalEntries: number;
+  dayStreak: number;
+  totalWords: number;
+  avgMood?: number;       // legacy field
+  moodPercent?: number;   // new field
 }
 
 const DashboardPage: React.FC = () => {
@@ -36,6 +44,14 @@ const DashboardPage: React.FC = () => {
   const [earnedCredits, setEarnedCredits] = useState<number>(0);
   const [earnedQuality, setEarnedQuality] = useState<number | null>(null);
 
+  // Journal stats state
+  const [stats, setStats] = useState<JournalStats>({
+    totalEntries: 0,
+    dayStreak: 0,
+    totalWords: 0,
+    avgMood: 0,
+  });
+
   const handleLogout = useCallback(() => navigate('/login'), [navigate]);
 
   const sendChatToAI = async (conversation: ConversationMessage[]) => {
@@ -55,7 +71,7 @@ const DashboardPage: React.FC = () => {
       { conversation },
       { headers: { Authorization: `Bearer ${token}` } }
     );
-    return res.data as SummarizeResult; // { headline, summary }
+    return res.data as SummarizeResult;
   };
 
   // Save journal entry with selected mood (update to return backend data)
@@ -111,6 +127,21 @@ const DashboardPage: React.FC = () => {
     }
   }, [conversation]);
 
+  // Fetch journal stats from backend
+  const fetchStats = useCallback(async () => {
+    try {
+      const token = localStorage.getItem('papup_token');
+      const res = await axios.get(`${API_BASE_URL}/api/journal/stats`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (res.data?.success && res.data?.data) {
+        setStats(res.data.data);
+      }
+    } catch {
+      // Optionally handle error
+    }
+  }, []);
+
   // Handler for confirming mood selection and saving entry (updated)
   const handleMoodConfirm = useCallback(async (mood: string) => {
     if (!pendingSummary || !pendingHeadline) return;
@@ -124,10 +155,12 @@ const DashboardPage: React.FC = () => {
       setMoodModalOpen(false);
       setPendingSummary(null);
       setPendingHeadline(null);
+      // Refresh stats after new entry
+      fetchStats();
     } finally {
       setLoading(false);
     }
-  }, [pendingSummary, pendingHeadline, pendingTags]);
+  }, [pendingSummary, pendingHeadline, pendingTags, fetchStats]);
 
   const chatInputRef = useCallback((node: HTMLInputElement | null) => {
     if (node) {
@@ -142,6 +175,14 @@ const DashboardPage: React.FC = () => {
       input.focus();
     }
   };
+
+  useEffect(() => {
+    fetchStats();
+    // Listen for refresh events (e.g., after journal creation)
+    const refreshHandler = () => fetchStats();
+    window.addEventListener('progress:refresh', refreshHandler);
+    return () => window.removeEventListener('progress:refresh', refreshHandler);
+  }, [fetchStats]);
 
   return (
     <>
@@ -185,15 +226,18 @@ const DashboardPage: React.FC = () => {
               </div>
               <div className="grid grid-cols-3 gap-4 mb-6">
                 <div className="bg-white/50 backdrop-blur-sm rounded-xl p-3 border border-white/20">
-                  <div className="text-lg font-bold text-blue-600">12</div>
+                  <div className="text-lg font-bold text-blue-600">{stats.totalEntries}</div>
                   <div className="text-xs text-slate-500">Entries</div>
                 </div>
                 <div className="bg-white/50 backdrop-blur-sm rounded-xl p-3 border border-white/20">
-                  <div className="text-lg font-bold text-purple-600">7</div>
+                  <div className="text-lg font-bold text-purple-600">{stats.dayStreak}</div>
                   <div className="text-xs text-slate-500">Days</div>
                 </div>
                 <div className="bg-white/50 backdrop-blur-sm rounded-xl p-3 border border-white/20">
-                  <div className="text-lg font-bold text-emerald-600">85%</div>
+                  <div className="text-lg font-bold text-emerald-600">
+                    {(stats.moodPercent ?? stats.avgMood ?? '--')}
+                    {typeof (stats.moodPercent ?? stats.avgMood) === 'number' ? '%' : ''}
+                  </div>
                   <div className="text-xs text-slate-500">Mood</div>
                 </div>
               </div>
