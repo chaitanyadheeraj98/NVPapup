@@ -7,7 +7,7 @@ interface DashboardLayoutProps {
 }
 
 // For Vite projects, use import.meta.env; for Create React App, use process.env
-const API_BASE_URL = (import.meta as ImportMeta).env.VITE_API_BASE_URL || 'http://localhost:3000';
+const API_BASE_URL = (import.meta as ImportMeta).env.VITE_API_BASE_URL || 'http://localhost:5001';
 
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout }) => {
   const [showPollModal, setShowPollModal] = useState(false);

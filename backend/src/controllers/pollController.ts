@@ -104,7 +104,8 @@ export const votePoll = async (req: Request, res: Response) => {
         expiresAt: poll.expiresAt,
       }
     });
-  } catch {
+  } catch (err) {
+    console.error('votePoll error:', err);
     res.status(500).json({ error: 'Failed to vote.' });
   }
 };
