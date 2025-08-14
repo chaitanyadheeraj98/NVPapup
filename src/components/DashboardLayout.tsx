@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import Sidebar from './Sidebar';
+import NotificationBar from './NotificationBar';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -14,6 +15,11 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout })
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
   const [error, setError] = useState('');
+
+  // Notifications: start empty, ready for real data
+  const [notifications, setNotifications] = useState<
+    { id: number; avatar?: string; message: string; time: string }[]
+  >([]);
 
   const handleOptionChange = (idx: number, value: string) => {
     const newOptions = [...options];
@@ -59,6 +65,10 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout })
     window.location.href = '/public-forum';
   };
 
+  const handleDismissNotification = (id: number) => {
+    setNotifications(notifications => notifications.filter(n => n.id !== id));
+  };
+
   return (
     <div className="flex min-h-screen">
       {/* Sidebar stays fixed */}
@@ -66,6 +76,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout })
 
       {/* Main content wrapper */}
       <div className="ml-64 w-full relative bg-white">
+        {/* Notification Bell in top right */}
+        <div className="absolute top-4 right-8 z-30">
+          <NotificationBar
+            notifications={notifications}
+            onDismiss={handleDismissNotification}
+          />
+        </div>
+
         {/* Background Layer */}
         <div className="absolute inset-0 bg-gradient-to-br from-white/20 to-transparent pointer-events-none z-0" />
         <div className="absolute inset-0 opacity-30 pointer-events-none z-0">
