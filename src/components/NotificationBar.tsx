@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-
-interface Notification {
-  id: number;
-  avatar?: string; // URL
-  message: string;
-  time: string; // formatted string (e.g., "2 min ago")
-}
+import type { Notification } from '../types/Notification';
 
 interface NotificationBarProps {
   notifications: Notification[];
@@ -41,7 +35,7 @@ const NotificationBar: React.FC<NotificationBarProps> = ({ notifications, onDism
           {notifications.length === 0 ? (
             <div className="p-4 text-gray-500">No notifications</div>
           ) : (
-            notifications.map(({ id, avatar, message, time }) => (
+            notifications.map(({ id, avatar, message, time, totalVotes }) => (
               <div
                 key={id}
                 className="flex items-start px-4 py-3 hover:bg-gray-50 transition border-b last:border-b-0"
@@ -55,6 +49,9 @@ const NotificationBar: React.FC<NotificationBarProps> = ({ notifications, onDism
                 )}
                 <div className="flex-1">
                   <p className="text-sm text-gray-800">{message}</p>
+                  {typeof totalVotes === 'number' && (
+                    <p className="text-xs text-blue-600 mt-1">Total votes received: {totalVotes}</p>
+                  )}
                   <p className="text-xs text-gray-500 mt-1">{time}</p>
                 </div>
                 <button

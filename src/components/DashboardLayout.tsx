@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Sidebar from './Sidebar';
 import NotificationBar from './NotificationBar';
+import { io as socketIOClient, Socket } from 'socket.io-client';
+import type { Notification } from '../types/Notification';
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
@@ -10,16 +12,55 @@ interface DashboardLayoutProps {
 // For Vite projects, use import.meta.env; for Create React App, use process.env
 const API_BASE_URL = (import.meta as ImportMeta).env.VITE_API_BASE_URL || 'http://localhost:5001';
 
+// Utility to extract userId from JWT
+function extractUserIdFromToken(token: string | null): string {
+  if (!token) return '';
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1]));
+    return payload.userId;
+  } catch {
+    return '';
+  }
+}
+
 const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout }) => {
   const [showPollModal, setShowPollModal] = useState(false);
   const [question, setQuestion] = useState('');
   const [options, setOptions] = useState(['', '']);
   const [error, setError] = useState('');
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const socketRef = useRef<Socket | null>(null);
 
-  // Notifications: start empty, ready for real data
-  const [notifications, setNotifications] = useState<
-    { id: number; avatar?: string; message: string; time: string }[]
-  >([]);
+  useEffect(() => {
+    const token = localStorage.getItem('papup_token');
+    const userId = extractUserIdFromToken(token);
+
+    if (!userId) return;
+
+    socketRef.current = socketIOClient(API_BASE_URL, {
+      transports: ['websocket'],
+      withCredentials: true,
+    });
+
+    socketRef.current.emit('joinRoom', userId);
+
+    socketRef.current.on('voteNotification', (data: { message: string; time: string; pollId: string; totalVotes?: number }) => {
+      setNotifications(prev => [
+        {
+          id: Date.now(),
+          avatar: undefined,
+          message: data.message,
+          time: data.time,
+          totalVotes: data.totalVotes,
+        },
+        ...prev,
+      ]);
+    });
+
+    return () => {
+      socketRef.current?.disconnect();
+    };
+  }, []);
 
   const handleOptionChange = (idx: number, value: string) => {
     const newOptions = [...options];

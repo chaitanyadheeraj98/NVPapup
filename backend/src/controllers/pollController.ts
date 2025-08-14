@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import Poll from '../models/Poll';
 import PollVote from '../models/PollVote';
 import crypto from 'crypto';
+import { io } from '../server'; // Add this import
 
 // Helper for HMAC voteKey
 function getVoteKey(userId: string, pollId: string) {
@@ -94,6 +95,14 @@ export const votePoll = async (req: Request, res: Response) => {
     await PollVote.create({ pollId, voteKey, optionIndex });
     poll.votes[optionIndex] = (poll.votes[optionIndex] || 0) + 1;
     await poll.save();
+
+    // --- Emit vote notification to poll creator, including totalVotes ---
+    io.to(poll.createdBy.toString()).emit('voteNotification', {
+      pollId: poll._id,
+      message: `🎯 Your poll "${poll.question}" just got ${poll.votes[optionIndex]} votes in total!`,
+      time: new Date().toLocaleTimeString(),
+      totalVotes: poll.votes[optionIndex], // New field
+    });
 
     res.json({
       poll: {

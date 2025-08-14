@@ -120,6 +120,13 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 io.on('connection', (socket) => {
   logger.info(`Socket connected: ${socket.id}`);
 
+  // --- User joins their private room for notifications ---
+  socket.on('joinRoom', (userId) => {
+    socket.join(userId);
+    logger.info(`User ${userId} joined room: ${userId}`);
+  });
+
+  // --- Existing chat events ---
   socket.on('joinChat', (chatKey) => {
     socket.join(chatKey);
     logger.info(`Socket ${socket.id} joined chat: ${chatKey}`);
@@ -148,4 +155,5 @@ server.listen(PORT, () => {
   logger.info(`🌍 Environment: ${process.env.NODE_ENV || 'development'}`);
 });
 
+export { io }; 
 export default app;
