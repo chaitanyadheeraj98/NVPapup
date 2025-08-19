@@ -5,6 +5,7 @@ import User from '../models/User';
 import axios from 'axios';
 import { extractPapcorns } from '../utils/papcornExtractor';
 import { scoreJournalWithGemini } from '../utils/aiScoring';
+import { deriveFromJournalAndUpsert } from './scoreCardController';
 
 // Helper to check for valid MongoDB ObjectId
 function isValidObjectId(id: string | undefined): boolean {
@@ -161,7 +162,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
 
       // Then, fetch the updated user to get the correct balance
       const updatedUser = await User.findById(ownerId);
-
+  
       // Now push the wallet transaction with the correct balanceAfter
       await User.findByIdAndUpdate(ownerId, {
         $push: {
@@ -169,7 +170,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
             type: 'earn',
             amount: creditsToAdd,
             source: 'journal',
-            refId: (journal._id as mongoose.Types.ObjectId).toString(),
+            refId: journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : journal._id,
             note: `Journal: ${title}`,
             balanceAfter: updatedUser?.credits ?? creditsToAdd,
             createdAt: new Date()
@@ -185,6 +186,22 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     await User.findByIdAndUpdate(ownerId, {
       $addToSet: { interests: { $each: papcorns } }
     });
+
+    // --- NEW: Update user scorecard based on journal content ---
+    try {
+      // Fix: Ensure journal._id is properly cast to string
+      const journalId = journal._id instanceof mongoose.Types.ObjectId 
+        ? journal._id.toString() 
+        : String(journal._id);
+      const ownerIdString = ownerId.toString();
+      
+      // Fire-and-forget - don't await
+      deriveFromJournalAndUpsert(ownerIdString, journalId)
+        .catch(err => console.error('Background scorecard update failed:', err));
+    } catch (scorecardError) {
+      // Ensure errors in scorecard update never affect the primary journal flow
+      console.error('Failed to initiate scorecard update:', scorecardError);
+    }
 
     res.status(201).json({
       success: true,

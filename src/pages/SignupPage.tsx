@@ -2,13 +2,15 @@ import axios, { AxiosError } from 'axios';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as yup from 'yup';
-import { API_BASE_URL } from '../config'; // <-- added
+import { API_BASE_URL } from '../config';
 
 interface SignupFormData {
   fullName: string;
   email: string;
   password: string;
   confirmPassword: string;
+  gender: string;
+  age: string;
 }
 
 interface FormErrors {
@@ -16,17 +18,19 @@ interface FormErrors {
   email?: string;
   password?: string;
   confirmPassword?: string;
+  gender?: string;
+  age?: string;
 }
 
-// Input Field Component (reused from LoginPage)
-const InputField = ({ 
-  id, 
-  type, 
-  value, 
-  onChange, 
-  placeholder, 
-  error, 
-  className = '' 
+// Reusable input
+const InputField = ({
+  id,
+  type,
+  value,
+  onChange,
+  placeholder,
+  error,
+  className = ''
 }: {
   id: string;
   type: string;
@@ -43,11 +47,48 @@ const InputField = ({
       value={value}
       onChange={onChange}
       placeholder={placeholder}
-      className={`w-full px-4 py-3 text-lg border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${error ? 'border-red-500' : ''} ${className}`}
+      className={`w-full px-4 py-3 text-lg border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+        error ? 'border-red-500' : ''
+      } ${className}`}
     />
-    {error && (
-      <p className="text-red-500 text-sm mt-1">{error}</p>
-    )}
+    {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+  </div>
+);
+
+const SelectField = ({
+  id,
+  value,
+  onChange,
+  error,
+  options,
+  placeholder,
+  className = ''
+}: {
+  id: string;
+  value: string;
+  onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void;
+  error?: string;
+  options: { value: string; label: string }[];
+  placeholder?: string;
+  className?: string;
+}) => (
+  <div className="mb-4">
+    <select
+      id={id}
+      value={value}
+      onChange={onChange}
+      className={`w-full px-4 py-3 text-lg border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 ${
+        error ? 'border-red-500' : ''
+      } ${className}`}
+    >
+      <option value="">{placeholder || 'Select'}</option>
+      {options.map((opt) => (
+        <option key={opt.value} value={opt.value}>
+          {opt.label}
+        </option>
+      ))}
+    </select>
+    {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
   </div>
 );
 
@@ -57,83 +98,89 @@ const SignupPage = () => {
     fullName: '',
     email: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    gender: '',
+    age: ''
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
 
-  // Define schema
+  // Yup schema mirrors backend rules
   const signupSchema = yup.object().shape({
     fullName: yup.string().min(2, 'Full name must be at least 2 characters').required('Full name is required'),
     email: yup.string().email('Please enter a valid email address').required('Email is required'),
     password: yup.string().min(6, 'Password must be at least 6 characters').required('Password is required'),
-    confirmPassword: yup.string()
+    confirmPassword: yup
+      .string()
       .oneOf([yup.ref('password')], 'Passwords do not match')
       .required('Please confirm your password'),
+    gender: yup.string().oneOf(['male', 'female'], 'Please select your gender').required('Gender is required'),
+    age: yup
+      .number()
+      .typeError('Age must be a number')
+      .integer('Age must be a number')
+      .min(18, 'You must be at least 18 years old')
+      .max(120, 'Please enter a valid age')
+      .required('Age is required')
+      .transform((v, ov) => (ov === '' ? undefined : v))
   });
 
-  // Validate form data
-  const validateForm = async (formData: SignupFormData) => {
+  const validateForm = async (data: SignupFormData) => {
     try {
-      await signupSchema.validate(formData, { abortEarly: false });
+      await signupSchema.validate(data, { abortEarly: false });
       return {};
     } catch (err) {
-      const errors: FormErrors = {};
+      const errs: FormErrors = {};
       if (err instanceof yup.ValidationError && err.inner) {
         err.inner.forEach((e) => {
-          if (e.path) {
-            errors[e.path as keyof SignupFormData] = e.message;
-          }
+          if (e.path) errs[e.path as keyof SignupFormData] = e.message;
         });
       }
-      return errors;
+      return errs;
     }
   };
 
-  const handleInputChange = (field: keyof SignupFormData) => (e: React.ChangeEvent<HTMLInputElement>) => {
-    setFormData(prev => ({ ...prev, [field]: e.target.value }));
-    
-    // Clear error when user starts typing
-    if (errors[field]) {
-      setErrors(prev => ({ ...prev, [field]: undefined }));
-    }
-  };
+  const handleInputChange =
+    (field: keyof SignupFormData) =>
+    (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+      setFormData((prev) => ({ ...prev, [field]: e.target.value }));
+      if (errors[field]) setErrors((prev) => ({ ...prev, [field]: undefined }));
+    };
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
 
     const formErrors = await validateForm(formData);
     setErrors(formErrors);
-
     if (Object.keys(formErrors).length > 0) return;
 
-    // Sanitize user input before sending to backend
     const sanitizedData = {
       name: formData.fullName.trim().replace(/\s+/g, ' '),
       email: formData.email.trim().toLowerCase(),
-      password: formData.password.trim()
+      password: formData.password.trim(),
+      gender: formData.gender,
+      age: Number(formData.age)
     };
 
     setIsLoading(true);
-
     try {
-      const response = await axios.post(
-        `${API_BASE_URL}/api/auth/register`, // <-- updated
-        sanitizedData
-      );
-      console.log(response.data); // Use response data if needed
-
-      setIsLoading(false);
+      const response = await axios.post(`${API_BASE_URL}/api/auth/register`, sanitizedData);
+      console.log(response.data);
       alert('Account created successfully! Welcome to Papup!');
       navigate('/login');
     } catch (error) {
-      setIsLoading(false);
-      const err = error as AxiosError<{ message: string }>;
-      if (err.response && err.response.data && err.response.data.message) {
-        alert(err.response.data.message);
+      const err = error as AxiosError<{ message?: string }>;
+      const serverMsg = err.response?.data?.message;
+      // Friendly mapping for common server responses
+      if (serverMsg) {
+        alert(serverMsg === 'Email already in use' ? 'That email is already registered.' : serverMsg);
+      } else if (err.response?.status === 409) {
+        alert('That email is already registered.');
       } else {
         alert('Signup failed. Please try again.');
       }
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -150,13 +197,10 @@ const SignupPage = () => {
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-6xl mx-auto">
           <div className="grid lg:grid-cols-2 gap-8 items-center min-h-screen lg:min-h-0">
-            
             {/* Left Side - Branding */}
             <div className="flex flex-col justify-center px-4 lg:px-8">
               <div className="max-w-md mx-auto lg:mx-0">
-                <h1 className="text-6xl lg:text-7xl font-bold text-blue-600 mb-4">
-                  Papup
-                </h1>
+                <h1 className="text-6xl lg:text-7xl font-bold text-blue-600 mb-4">Papup</h1>
                 <p className="text-xl lg:text-2xl text-gray-600 leading-relaxed">
                   Join Papup today — reflect freely and discover your inner voice.
                 </p>
@@ -166,13 +210,9 @@ const SignupPage = () => {
             {/* Right Side - Signup Form */}
             <div className="flex flex-col justify-center px-4 lg:px-8">
               <div className="max-w-md mx-auto w-full">
-                
-                {/* Signup Card */}
                 <div className="bg-white rounded-lg shadow-lg p-8 mb-6">
-                  <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">
-                    Create a new account
-                  </h2>
-                  
+                  <h2 className="text-2xl font-bold text-center text-gray-800 mb-6">Create a new account</h2>
+
                   <form onSubmit={handleSignup} className="space-y-4">
                     <InputField
                       id="fullName"
@@ -182,7 +222,7 @@ const SignupPage = () => {
                       placeholder="Full name"
                       error={errors.fullName}
                     />
-                    
+
                     <InputField
                       id="email"
                       type="email"
@@ -191,7 +231,7 @@ const SignupPage = () => {
                       placeholder="Email address"
                       error={errors.email}
                     />
-                    
+
                     <InputField
                       id="password"
                       type="password"
@@ -200,7 +240,7 @@ const SignupPage = () => {
                       placeholder="Password"
                       error={errors.password}
                     />
-                    
+
                     <InputField
                       id="confirmPassword"
                       type="password"
@@ -209,7 +249,28 @@ const SignupPage = () => {
                       placeholder="Confirm password"
                       error={errors.confirmPassword}
                     />
-                    
+
+                    <SelectField
+                      id="gender"
+                      value={formData.gender}
+                      onChange={handleInputChange('gender')}
+                      options={[
+                        { value: 'male', label: 'Male' },
+                        { value: 'female', label: 'Female' }
+                      ]}
+                      placeholder="Select gender"
+                      error={errors.gender}
+                    />
+
+                    <InputField
+                      id="age"
+                      type="number"
+                      value={formData.age}
+                      onChange={handleInputChange('age')}
+                      placeholder="Age"
+                      error={errors.age}
+                    />
+
                     {/* Terms and Privacy Notice */}
                     <div className="text-xs text-gray-500 leading-relaxed mb-4">
                       By clicking Sign Up, you agree to our{' '}
@@ -238,7 +299,7 @@ const SignupPage = () => {
                       </button>
                       . You may receive SMS notifications from us and can opt out at any time.
                     </div>
-                    
+
                     <button
                       type="submit"
                       disabled={isLoading}
@@ -254,13 +315,13 @@ const SignupPage = () => {
                       )}
                     </button>
                   </form>
-                  
+
                   <div className="flex items-center my-6">
                     <div className="flex-1 border-t border-gray-300"></div>
                     <div className="px-4 text-gray-500 text-sm">OR</div>
                     <div className="flex-1 border-t border-gray-300"></div>
                   </div>
-                  
+
                   <button
                     onClick={handleGoogleSignup}
                     className="w-full bg-white border-2 border-gray-300 text-gray-700 py-3 text-lg font-semibold rounded-lg hover:bg-gray-50 focus:outline-none focus:ring-4 focus:ring-gray-200 transition-all duration-200 flex items-center justify-center space-x-2"
@@ -286,23 +347,18 @@ const SignupPage = () => {
                     <span>Sign up with Google</span>
                   </button>
                 </div>
-                
-                {/* Login Link */}
+
                 <div className="text-center">
                   <p className="text-gray-600">
                     Already have an account?{' '}
-                    <button
-                      onClick={handleLoginRedirect}
-                      className="text-blue-600 hover:text-blue-700 font-medium hover:underline"
-                    >
+                    <button onClick={handleLoginRedirect} className="text-blue-600 hover:text-blue-700 font-medium hover:underline">
                       Log in
                     </button>
                   </p>
                 </div>
-                
               </div>
             </div>
-            
+            {/* /Right */}
           </div>
         </div>
       </div>

@@ -1,0 +1,57 @@
+### Signup - Success (should create user with gender and age)
+POST http://localhost:5001/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User4",
+  "email": "testuser4@example.com",
+  "password": "TestPass123",
+  "gender": "male",
+  "age": 25
+}
+
+###
+
+### Signup - Missing gender (should fail)
+POST http://localhost:5001/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User2",
+  "email": "testuser2@example.com",
+  "password": "TestPass123",
+  "age": 25
+}
+
+###
+
+### Signup - Invalid age (should fail)
+POST http://localhost:5000/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User3",
+  "email": "testuser3@example.com",
+  "password": "TestPass123",
+  "gender": "female",
+  "age": 15
+}
+
+###
+
+### Signup - Invalid gender (should fail)
+POST http://localhost:5000/api/auth/register
+Content-Type: application/json
+
+{
+  "name": "Test User4",
+  "email": "testuser4@example.com",
+  "password": "TestPass123",
+  "gender": "other",
+  "age": 30
+}
+
+###
+
+### Query - Find user by email
+db.users.find({ email: "testuser3@example.com" }, { name: 1, gender: 1, age: 1, email: 1 })

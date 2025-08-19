@@ -15,20 +15,23 @@ function sanitizeEmail(email: string): string {
 // Register new user
 export const register = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    const { name, email, password }: Partial<IUser> = req.body;
+    const { name, email, password, gender, age }: Partial<IUser> = req.body;
 
     // Input validation
     if (
       !name ||
       !email ||
       !password ||
+      !gender ||
       typeof name !== 'string' ||
       typeof email !== 'string' ||
-      typeof password !== 'string'
+      typeof password !== 'string' ||
+      typeof gender !== 'string' ||
+      typeof age !== 'number'
     ) {
       return res.status(400).json({
         success: false,
-        message: 'Name, email, and password are required'
+        message: 'Name, email, password, gender, and age are required'
       });
     }
 
@@ -36,6 +39,20 @@ export const register = async (req: Request, res: Response): Promise<Response | 
       return res.status(400).json({
         success: false,
         message: 'Password must be at least 6 characters long'
+      });
+    }
+
+    if (!['male', 'female'].includes(gender)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Gender must be either "male" or "female"'
+      });
+    }
+
+    if (age < 13 || age > 120) {
+      return res.status(400).json({
+        success: false,
+        message: 'Age must be between 13 and 120'
       });
     }
 
@@ -61,6 +78,8 @@ export const register = async (req: Request, res: Response): Promise<Response | 
       name: name.trim(),
       email: safeEmail,
       password,
+      gender,
+      age,
       joinDate: new Date(),
       preferences: {
         theme: 'auto',
@@ -86,7 +105,9 @@ export const register = async (req: Request, res: Response): Promise<Response | 
           name: user.name,
           email: user.email,
           avatar: user.avatar,
-          joinDate: user.joinDate
+          joinDate: user.joinDate,
+          gender: user.gender,
+          age: user.age
         },
         token
       }

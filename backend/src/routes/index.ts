@@ -5,9 +5,10 @@ import aiRoutes from './aiRoutes';
 import userRoutes from './userRoutes';
 import papsRoutes from './papsRoutes';
 import matchmakingRoutes from './matchmakingRoutes';
-import chatRoutes from './chatRoutes'; // <-- Add this import
+import chatRoutes from './chatRoutes';
 import walletRoutes from './walletRoutes';
-import pollRoutes from './pollRoutes'; // <-- Add this import
+import pollRoutes from './pollRoutes';
+import internalRoutes from './internalRoutes'; // <-- Add this import
 
 const router = Router();
 
@@ -29,9 +30,10 @@ router.use('/ai', aiRoutes);
 router.use('/user', userRoutes);
 router.use('/paps', papsRoutes);
 router.use('/matchmaking', matchmakingRoutes);
-router.use('/chat', chatRoutes); // <-- Register chat routes
+router.use('/chat', chatRoutes);
 router.use('/wallet', walletRoutes);
-router.use('/public-poll', pollRoutes); // <-- Register public poll routes
+router.use('/public-poll', pollRoutes);
+router.use('/internal', internalRoutes); // <-- Add this line
 
 // 404 handler for unmatched API routes
 router.use('*', (req, res) => {
