@@ -1,4 +1,3 @@
-import type { JSX } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { io, Socket } from 'socket.io-client';
@@ -51,7 +50,7 @@ const getStoredToken = (): string | null => {
   return token;
 }
 
-const ChatPage = (): JSX.Element => {
+const ChatPage = () => {
   const { papId } = useParams<{ papId: string }>();
   const navigate = useNavigate();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -59,15 +58,37 @@ const ChatPage = (): JSX.Element => {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [socketConnected, setSocketConnected] = useState(false);
   const socketRef = useRef<Socket | null>(null);
+
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  
+  // new: ref to the scrollable chat container to control scrolling precisely
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  // new: ref to the input so we can restore focus and avoid focus-driven page jumps
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
   // For socket connection strategy tracking
   const strategyIndexRef = useRef<number>(0);
   const connectionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // scroll to bottom helper
-  const scrollToBottom = () => {
-    setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 50);
+  // scroll to bottom helper — synchronously set scrollTop of container to avoid viewport jumps
+  const scrollToBottom = (smooth = false) => {
+    // schedule on next frame to ensure DOM updates applied
+    window.requestAnimationFrame(() => {
+      try {
+        const c = containerRef.current;
+        if (c) {
+          if (smooth) {
+            // smooth may cause layout/viewport adjustments; use sparingly
+            c.scrollTo({ top: c.scrollHeight, behavior: 'smooth' });
+          } else {
+            // immediate jump avoids browser moving other scrollable parents
+            c.scrollTop = c.scrollHeight;
+          }
+        } else {
+          // fallback to bottomRef if container not available
+          bottomRef.current?.scrollIntoView({ behavior: smooth ? 'smooth' : 'auto', block: 'end' });
+        }
+      } catch { /* ignore */ }
+    });
   };
 
   // load current user id (server-authoritative when possible) with token validation
@@ -192,7 +213,8 @@ const ChatPage = (): JSX.Element => {
           status: 'sent',
         }));
         setMessages(fetched);
-        scrollToBottom();
+        // immediate scroll (no smooth) after loading history to avoid layout jumps
+        scrollToBottom(false);
       } catch {
         // ignore; chat may be empty or endpoint unavailable
       }
@@ -418,11 +440,10 @@ const ChatPage = (): JSX.Element => {
           scrollToBottom();
         });
 
+        // Try next strategy on connection error
         socket.on('connect_error', (err) => {
           console.error('[Chat] Socket connection error:', err);
-          setSocketConnected(false);
           
-          // Try next strategy on connection error
           if (connectionTimerRef.current) {
             clearTimeout(connectionTimerRef.current);
           }
@@ -495,7 +516,10 @@ const ChatPage = (): JSX.Element => {
     };
     setMessages(prev => [...prev, optimistic]);
     setMessageText('');
-    scrollToBottom();
+    // keep focus in the input after we clear it so browser doesn't shift viewport to another focus target
+    inputRef.current?.focus();
+    // jump scroll to bottom of the chat container immediately to avoid parent scrolling
+    scrollToBottom(false);
 
     // Standard chat key format (consistent with backend)
     const chatKey = [currentUserId, papId].sort().join('-');
@@ -576,14 +600,13 @@ const ChatPage = (): JSX.Element => {
                 } 
               : m
           ));
-          scrollToBottom();
+          scrollToBottom(true);
           return; // Exit on success
-        } catch (err) {
-          lastError = err;
-          console.warn(`[Chat] REST attempt ${attempt} failed:`, err);
-          if (attempt < 3) {
-            await new Promise(resolve => setTimeout(resolve, 1000)); // Wait before retry
-          }
+        } catch (error) {
+          console.warn(`[Chat] REST send attempt ${attempt} failed:`, error);
+          lastError = error;
+          // Wait before retry
+          await new Promise(resolve => setTimeout(resolve, 1000));
         }
       }
       
@@ -651,7 +674,8 @@ const ChatPage = (): JSX.Element => {
           <div />
         </div>
 
-        <div className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar" style={{ minHeight: 0 }}>
+        {/* attach containerRef to the scrollable area so we control scrollTop directly */}
+        <div ref={containerRef} className="flex-1 overflow-y-auto px-6 py-4 custom-scrollbar" style={{ minHeight: 0 }}>
           {messages.length === 0 ? (
             <div className="text-center text-slate-400 mt-8">No messages yet. Say hello 👋</div>
           ) : (
@@ -663,6 +687,7 @@ const ChatPage = (): JSX.Element => {
         <div className="p-4 bg-white border-t flex items-center space-x-3">
           {!socketConnected && <div className="text-xs text-amber-600">Not connected — messages will use REST fallback</div>}
           <input
+            ref={inputRef}
             className="flex-1 px-4 py-2 rounded-xl border border-slate-300 focus:outline-none"
             value={messageText}
             onChange={e => setMessageText(e.target.value)}
@@ -671,8 +696,11 @@ const ChatPage = (): JSX.Element => {
             autoComplete="off"
           />
           <button
+            // prevent the button from taking focus on mousedown (prevents page jump)
+            onMouseDown={e => e.preventDefault()}
             onClick={handleSend}
             className="px-6 py-2 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl font-semibold"
+            type="button"
           >
             Send
           </button>
