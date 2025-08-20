@@ -107,8 +107,12 @@ const LoginPage = () => {
 
       // Success: Save token and redirect
       const { token, user } = response.data.data;
+      // Store token in multiple locations for backward compatibility
       localStorage.setItem('papup_token', token);
+      localStorage.setItem('token', token); // Also store as 'token' for backward compatibility
       localStorage.setItem('papup_user', JSON.stringify(user));
+      // Store user ID for reference
+      localStorage.setItem('user_id', user._id);
 
       setIsLoading(false);
       navigate('/dashboard');

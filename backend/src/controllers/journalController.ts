@@ -1,11 +1,22 @@
 import { Request, Response } from 'express';
 import mongoose from 'mongoose';
+import axios from 'axios';
 import Journal from '../models/Journal';
 import User from '../models/User';
-import axios from 'axios';
 import { extractPapcorns } from '../utils/papcornExtractor';
 import { scoreJournalWithGemini } from '../utils/aiScoring';
 import { deriveFromJournalAndUpsert } from './scoreCardController';
+
+interface MongoUpdateOperations {
+  $addToSet: {
+    interests: {
+      $each: string[];
+    };
+  };
+  $set?: {
+    papcorns: string[];
+  };
+}
 
 // Helper to check for valid MongoDB ObjectId
 function isValidObjectId(id: string | undefined): boolean {
@@ -24,20 +35,14 @@ function scoreJournalQuality(content: string): number {
 // Get all journal entries for user
 export const getJournals = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    console.log('req.user:', req.user);
     const userId = req.user?._id || req.user?.id;
-    console.log('userId:', userId);
-    if (!userId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
-    }
-    // Defensive check for valid ObjectId
-    if (!mongoose.Types.ObjectId.isValid(userId)) {
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!mongoose.Types.ObjectId.isValid(String(userId))) {
       return res.status(400).json({ success: false, message: 'Invalid user ID', userId });
     }
     const ownerId = new mongoose.Types.ObjectId(userId);
     const { page = 1, limit = 10, tag, mood } = req.query;
 
-    // Build filter
     const filter: Record<string, unknown> = { userId: ownerId };
     if (tag) filter.tags = { $in: [tag] };
     if (mood) filter.mood = mood;
@@ -50,7 +55,7 @@ export const getJournals = async (req: Request, res: Response): Promise<Response
 
     const total = await Journal.countDocuments(filter);
 
-    res.json({
+    return res.json({
       success: true,
       data: {
         journals,
@@ -62,13 +67,9 @@ export const getJournals = async (req: Request, res: Response): Promise<Response
         }
       }
     });
-
   } catch (error) {
     console.error('Get journals error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error fetching journals'
-    });
+    return res.status(500).json({ success: false, message: 'Server error fetching journals' });
   }
 };
 
@@ -76,38 +77,34 @@ export const getJournals = async (req: Request, res: Response): Promise<Response
 export const createJournal = async (req: Request, res: Response): Promise<Response | void> => {
   try {
     const { title, content, mood, tags, isPrivate } = req.body;
-    const userId = req.user?._id;
-
-    if (!userId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!title || !content) {
+      return res.status(400).json({ success: false, message: 'Title and content are required' });
     }
     const ownerId = new mongoose.Types.ObjectId(userId);
 
-    // Validation
-    if (!title || !content) {
-      return res.status(400).json({
-        success: false,
-        message: 'Title and content are required'
-      });
-    }
-
-    // 1. Get AI tags from summarizeConversation endpoint
+    // 1. Try to get AI tags from summarize endpoint (best-effort)
     let aiTags: string[] = [];
     try {
       const aiRes = await axios.post(
-        `${process.env.API_BASE_URL || 'http://localhost:5000'}/api/ai/summarize`,
-        { conversation: [{ role: 'user', content }] }
+        `${process.env.API_BASE_URL || 'http://localhost:5001'}/api/ai/summarize`,
+        { conversation: [{ role: 'user', content }] },
+        { timeout: 15_000 }
       );
-      const data = aiRes.data as { tags?: string[] };
-      aiTags = data.tags || [];
+      aiTags = Array.isArray(aiRes.data?.tags) ? aiRes.data.tags : [];
     } catch (err) {
-      console.error('AI tag extraction failed:', err);
+      console.warn('AI tag extraction failed (createJournal) - continuing with fallback tags', err);
       aiTags = [];
     }
 
-    // 2. Combine with extractPapcorns
-    const papcorns = extractPapcorns(content, aiTags);
+    // 2. Build papcorns: prefer AI, fallback to normalized frontend tags
+    let papcorns = extractPapcorns(content, aiTags);
+    if (papcorns.length === 0 && Array.isArray(tags) && tags.length > 0) {
+      papcorns = extractPapcorns('', tags);
+    }
 
+    // 3. Save journal
     const journal = new Journal({
       userId: ownerId,
       title,
@@ -116,15 +113,13 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       tags: Array.isArray(tags) ? tags : [],
       isPrivate: isPrivate !== undefined ? isPrivate : true
     });
-
     await journal.save();
 
-    // --- Quality scoring: Gemini first, fallback to heuristic ---
+    // 4. Quality scoring (Gemini preferred, fallback heuristic)
     let qualityScore = 0;
     let qualityReasons: string[] = [];
     let qualityFlags: string[] = [];
     let scoredBy: 'gemini' | 'heuristic' = 'heuristic';
-
     try {
       const r = await scoreJournalWithGemini(content);
       qualityScore = r.score;
@@ -132,118 +127,81 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       qualityFlags = r.flags || [];
       scoredBy = 'gemini';
     } catch (e) {
-      console.error('Gemini scoring failed, using heuristic:', e);
+      console.warn('Gemini scoring failed, using heuristic:', e);
       qualityScore = scoreJournalQuality(content);
       scoredBy = 'heuristic';
     }
 
-    // Map score → credits
+    // 5. Wallet/credits update
     let creditsToAdd = 0;
     if (qualityScore >= 3) creditsToAdd = 1;
     if (qualityScore >= 6) creditsToAdd = 2;
     if (qualityScore >= 9) creditsToAdd = 3;
-
-    // Anti-abuse clamps
     if (qualityFlags.includes('too_short') || qualityFlags.includes('spammy')) {
       creditsToAdd = Math.min(creditsToAdd, 1);
     }
 
-    // Persist the score on the journal
-    await Journal.findByIdAndUpdate(journal._id, {
-      $set: { qualityScore, qualityFlags, qualityReasons, scoredBy }
-    });
-
-    // --- Wallet update: increment credits and push transaction ---
     if (creditsToAdd > 0) {
-      // First, increment credits and other counters
       await User.findByIdAndUpdate(ownerId, {
         $inc: { journalCount: 1, journalCredits: creditsToAdd, credits: creditsToAdd }
       });
-
-      // Then, fetch the updated user to get the correct balance
-      const updatedUser = await User.findById(ownerId);
-  
-      // Now push the wallet transaction with the correct balanceAfter
-      await User.findByIdAndUpdate(ownerId, {
-        $push: {
-          walletTransactions: {
-            type: 'earn',
-            amount: creditsToAdd,
-            source: 'journal',
-            refId: journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : journal._id,
-            note: `Journal: ${title}`,
-            balanceAfter: updatedUser?.credits ?? creditsToAdd,
-            createdAt: new Date()
-          }
+    await User.findByIdAndUpdate(ownerId, {
+      $push: {
+        walletTransactions: {
+          type: 'earn',
+          amount: creditsToAdd,
+          source: 'journal'
         }
-      });
+      }
+    });
     } else {
-      // Still increment journalCount for stats
       await User.findByIdAndUpdate(ownerId, { $inc: { journalCount: 1 } });
     }
 
-    // 3. Save papcorns to user profile/interests
-    await User.findByIdAndUpdate(ownerId, {
-      $addToSet: { interests: { $each: papcorns } }
-    });
+    // 6. Persist interests/papcorns:
+    // - Always $addToSet interests from papcorns (or frontend tags fallback)
+    // - Only $set papcorns when papcorns (AI-derived or fallback normalized tags) are non-empty
+    const interestsToAdd = papcorns.length > 0 ? papcorns : Array.isArray(tags) ? tags : [];
+    const updateOps: MongoUpdateOperations = {
+      $addToSet: { interests: { $each: interestsToAdd } }
+    };
+    if (papcorns.length > 0) updateOps.$set = { papcorns };
+    await User.findByIdAndUpdate(ownerId, updateOps);
 
-    // --- NEW: Update user scorecard based on journal content ---
+    // 7. Fire-and-forget: update scorecard/embeddings
     try {
-      // Fix: Ensure journal._id is properly cast to string
-      const journalId = journal._id instanceof mongoose.Types.ObjectId 
-        ? journal._id.toString() 
-        : String(journal._id);
-      const ownerIdString = ownerId.toString();
-      
-      // Fire-and-forget - don't await
-      deriveFromJournalAndUpsert(ownerIdString, journalId)
-        .catch(err => console.error('Background scorecard update failed:', err));
+      const journalId = journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : String(journal._id);
+      deriveFromJournalAndUpsert(ownerId.toString(), journalId).catch(err => console.error('Background scorecard update failed:', err));
     } catch (scorecardError) {
-      // Ensure errors in scorecard update never affect the primary journal flow
       console.error('Failed to initiate scorecard update:', scorecardError);
     }
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: `Journal entry created successfully${creditsToAdd ? ` (+${creditsToAdd} credit${creditsToAdd > 1 ? 's' : ''})` : ''}`,
-      data: { journal, papcorns, qualityScore, qualityReasons, qualityFlags, creditsToAdd }
+      data: { journal, papcorns, qualityScore, qualityReasons, qualityFlags, creditsToAdd, scoredBy }
     });
-
   } catch (error) {
     console.error('Create journal error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error creating journal entry'
-    });
+    return res.status(500).json({ success: false, message: 'Server error creating journal entry' });
   }
 };
 
 // Get single journal entry
 export const getJournal = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    const userId = req.user?._id;
+    const userId = req.user?._id || req.user?.id;
     const { id } = req.params;
-
-    if (!userId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
-    }
-    if (!isValidObjectId(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
-    }
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!isValidObjectId(id)) return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     const ownerId = new mongoose.Types.ObjectId(userId);
 
-    const journal = await Journal.findOne({
-      _id: id,
-      userId: ownerId
-    }).select('-__v').lean();
-
-    if (!journal) {
-      return res.status(404).json({ success: false, message: 'Journal not found' });
-    }
-    res.json({ success: true, data: { journal } });
+    const journal = await Journal.findOne({ _id: id, userId: ownerId }).select('-__v').lean();
+    if (!journal) return res.status(404).json({ success: false, message: 'Journal not found' });
+    return res.json({ success: true, data: { journal } });
   } catch (error) {
     console.error('Get journal error:', error);
-    res.status(500).json({ success: false, message: 'Server error' });
+    return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
 
@@ -252,47 +210,74 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
   try {
     const { id } = req.params;
     const { title, content, mood, tags, isPrivate } = req.body;
-    const userId = req.user?._id;
-
-    if (!userId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
-    }
-    if (!isValidObjectId(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
-    }
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!isValidObjectId(id)) return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     const ownerId = new mongoose.Types.ObjectId(userId);
 
-    const journal = await Journal.findOneAndUpdate(
-      { _id: id, userId: ownerId },
-      {
-        ...(title && { title }),
-        ...(content && { content }),
-        ...(mood && { mood }),
-        ...(tags && { tags: Array.isArray(tags) ? tags : [] }),
-        ...(isPrivate !== undefined && { isPrivate })
-      },
-      { new: true, runValidators: true }
-    ).select('-__v');
-
-    if (!journal) {
-      return res.status(404).json({
-        success: false,
-        message: 'Journal entry not found'
-      });
+    interface JournalUpdate {
+      title?: string;
+      content?: string;
+      mood?: string | number;
+      tags?: string[];
+      isPrivate?: boolean;
     }
-    await User.updatePapcornsFromJournal(ownerId.toString(), journal.content);
-    res.json({
-      success: true,
-      message: 'Journal entry updated successfully',
-      data: { journal }
-    });
 
+    const update: JournalUpdate = {
+      ...(title && { title }),
+      ...(content && { content }),
+      ...(mood && { mood }),
+      ...(tags && { tags: Array.isArray(tags) ? tags : [] }),
+      ...(isPrivate !== undefined && { isPrivate })
+    };
+
+    const journal = await Journal.findOneAndUpdate({ _id: id, userId: ownerId }, update, { new: true, runValidators: true }).select('-__v');
+    
+    if (!journal) {
+      return res.status(404).json({ success: false, message: 'Journal entry not found' });
+    }
+    
+    // Recompute papcorns for this user based on updated journal
+    try {
+      // Attempt AI tags first
+      let aiTags: string[] = [];
+      try {
+        const aiRes = await axios.post(
+          `${process.env.API_BASE_URL || 'http://localhost:5001'}/api/ai/summarize`,
+          { conversation: [{ role: 'user', content: journal.content }] },
+          { timeout: 15_000 }
+        );
+        aiTags = Array.isArray(aiRes.data?.tags) ? aiRes.data.tags : [];
+      } catch {
+        aiTags = [];
+      }
+
+      // Prefer AI-derived papcorns, fallback to journal.tags
+      let papcorns = extractPapcorns(journal.content, aiTags);
+      if (papcorns.length === 0 && Array.isArray(journal.tags) && journal.tags.length > 0) {
+        papcorns = extractPapcorns('', journal.tags);
+      }
+
+      const interestsToAdd = papcorns.length > 0 ? papcorns : Array.isArray(journal.tags) ? journal.tags : [];
+      const updateOps: MongoUpdateOperations = { $addToSet: { interests: { $each: interestsToAdd } } };
+      if (papcorns.length > 0) updateOps.$set = { papcorns };
+      await User.findByIdAndUpdate(ownerId, updateOps);
+    } catch (papErr) {
+      console.warn('Failed to update papcorns on journal update (non-fatal):', papErr);
+    }
+
+    // Recompute scorecard in background
+    try {
+      const journalId = journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : String(journal._id);
+      deriveFromJournalAndUpsert(ownerId.toString(), journalId).catch(err => console.error('Background scorecard update failed:', err));
+    } catch (scoreErr) {
+      console.error('Failed to initiate background scorecard update:', scoreErr);
+    }
+
+    return res.json({ success: true, message: 'Journal entry updated successfully', data: { journal } });
   } catch (error) {
     console.error('Update journal error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error updating journal entry'
-    });
+    return res.status(500).json({ success: false, message: 'Server error updating journal entry' });
   }
 };
 
@@ -300,71 +285,41 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
 export const deleteJournal = async (req: Request, res: Response): Promise<Response | void> => {
   try {
     const { id } = req.params;
-    const userId = req.user?._id;
-
-    if (!userId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
-    }
-    if (!isValidObjectId(id)) {
-      return res.status(400).json({ success: false, message: 'Invalid journal ID' });
-    }
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+    if (!isValidObjectId(id)) return res.status(400).json({ success: false, message: 'Invalid journal ID' });
     const ownerId = new mongoose.Types.ObjectId(userId);
 
     const journal = await Journal.findOneAndDelete({ _id: id, userId: ownerId });
+    if (!journal) return res.status(404).json({ success: false, message: 'Journal entry not found' });
 
-    if (!journal) {
-      return res.status(404).json({
-        success: false,
-        message: 'Journal entry not found'
-      });
-    }
-
-    // Update user's journal count
-    await User.findByIdAndUpdate(ownerId, {
-      $inc: { journalCount: -1 }
-    });
-
-    res.json({
-      success: true,
-      message: 'Journal entry deleted successfully'
-    });
-
+    await User.findByIdAndUpdate(ownerId, { $inc: { journalCount: -1 } });
+    return res.json({ success: true, message: 'Journal entry deleted successfully' });
   } catch (error) {
     console.error('Delete journal error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Server error deleting journal entry'
-    });
+    return res.status(500).json({ success: false, message: 'Server error deleting journal entry' });
   }
 };
 
+// Submit journal (simple increment)
 export const submitJournal = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    if (!req.user || !req.user._id) {
-      return res.status(401).json({ message: 'Unauthorized' });
-    }
+    if (!req.user || !req.user._id) return res.status(401).json({ message: 'Unauthorized' });
     const userId = req.user._id;
     const ownerId = new mongoose.Types.ObjectId(userId);
-    // Save the journal entry logic...
-
-    // Increment journalCredits for the user
-    const user = await User.findByIdAndUpdate(
-      ownerId,
-      { $inc: { journalCredits: 1, journalCount: 1 } }, // Optionally increment journalCount too
-      { new: true }
-    );
-
-    res.status(201).json({ message: 'Journal submitted', journalCredits: user?.journalCredits });
-  } catch {
-    res.status(500).json({ message: 'Failed to submit journal' });
+    const user = await User.findByIdAndUpdate(ownerId, { $inc: { journalCredits: 1, journalCount: 1 } }, { new: true });
+    return res.status(201).json({ message: 'Journal submitted', journalCredits: user?.journalCredits });
+  } catch (error) {
+    console.error('submitJournal error:', error);
+    return res.status(500).json({ message: 'Failed to submit journal' });
   }
 };
 
 // Get journal statistics
 export const getJournalStats = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    const userId = req.user?._id;
-    if (!userId || !mongoose.Types.ObjectId.isValid(userId)) {
+    const userId = req.user?._id || req.user?.id;
+    if (!userId || !mongoose.Types.ObjectId.isValid(String(userId))) {
       return res.status(400).json({ success: false, message: 'Invalid user ID' });
     }
     const ownerId = new mongoose.Types.ObjectId(userId);
@@ -403,7 +358,7 @@ export const getJournalStats = async (req: Request, res: Response): Promise<Resp
       happy: 4,
       neutral: 3,
       anxious: 2,
-      sad: 1,
+      sad: 1
     };
 
     const moodScores = journals.map(j => {
@@ -424,18 +379,19 @@ export const getJournalStats = async (req: Request, res: Response): Promise<Resp
       return acc;
     }, {});
 
-    res.json({
+    return res.json({
       success: true,
       data: {
         totalEntries,
         dayStreak: streak,
         totalWords,
-        avgMood: moodPercent ?? 0, // legacy field
+        avgMood: moodPercent ?? 0,
         moodPercent,
-        moodBreakdown,
-      },
+        moodBreakdown
+      }
     });
-  } catch {
-    res.status(500).json({ success: false, message: 'Failed to fetch journal stats' });
+  } catch (error) {
+    console.error('getJournalStats error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch journal stats' });
   }
 };

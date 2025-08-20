@@ -16,7 +16,7 @@ interface PapUser {
   isOnline: boolean;
   location: string;
   joinedDate: string;
-  mutualInterests: string[];
+  mutualInterests?: string[];
 }
 
 const FILTER_OPTIONS = [
@@ -28,6 +28,8 @@ const FILTER_OPTIONS = [
 
 type FilterKey = typeof FILTER_OPTIONS[number]['key'];
 
+const MAX_RENDER = 40;
+
 const PapsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchTerm, setSearchTerm] = useState('');
@@ -38,44 +40,71 @@ const PapsPage: React.FC = () => {
   const pageSize = 10; // Number of paps per page
 
   useEffect(() => {
-    const fetchMatches = async () => {
+    let mounted = true;
+    const controller = new AbortController();
+
+    const fetchPaps = async () => {
       try {
         setLoading(true);
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`${API_BASE_URL}/api/matchmaking`, {
-          headers: { Authorization: `Bearer ${token}` }
+        const res = await axios.get(`${API_BASE_URL}/api/paps`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: controller.signal
         });
-        // Only keep users with a matchPercentage > 0
-        setPapSuggestions(res.data.matches.filter((p: PapUser) => p.matchPercentage > 0));
-      } catch (error) {
-        console.error('Failed to fetch matches:', error);
+
+        const matches = Array.isArray(res.data?.data?.paps)
+          ? res.data.data.paps
+          : Array.isArray(res.data?.matches)
+          ? res.data.matches
+          : Array.isArray(res.data)
+          ? res.data
+          : [];
+
+        if (mounted) {
+          setPapSuggestions(matches);
+          console.debug('Paps fetched:', matches.length);
+        }
+      } catch (err: unknown) {
+        if (axios.isCancel(err)) {
+          console.debug('Paps fetch cancelled');
+        } else {
+          const error = err instanceof Error ? err : new Error(String(err));
+          console.error('Failed to fetch paps:', error.message);
+          if (mounted) setPapSuggestions([]);
+        }
       } finally {
-        setLoading(false);
+        if (mounted) setLoading(false);
       }
     };
-    fetchMatches();
+
+    fetchPaps();
+
+    // refetch on window focus (lightweight)
+    const onFocus = () => {
+      if (!controller.signal.aborted) fetchPaps();
+    };
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      mounted = false;
+      controller.abort();
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   const handleLogout = () => navigate('/login');
-
-  const handleConnectWithPap = (papId: string) => {
-    // Navigate to chat messenger page for this pap
-    navigate(`/chat/${papId}`);
-  };
-
-  const handleViewProfile = (papId: string) => {
-    navigate(`/pap/${papId}`);
-  };
+  const handleConnectWithPap = (papId: string) => navigate(`/chat/${papId}`);
+  const handleViewProfile = (papId: string) => navigate(`/pap/${papId}`);
 
   const getMoodEmoji = (mood: string) => {
-    const moodMap = {
+    const moodMap: Record<string, string> = {
       happy: '😊',
       sad: '😢',
       neutral: '😐',
       excited: '🤩',
       anxious: '😰'
     };
-    return moodMap[mood as keyof typeof moodMap] || '😐';
+    return moodMap[mood] || '😐';
   };
 
   const getMatchColor = (percentage: number) => {
@@ -85,13 +114,15 @@ const PapsPage: React.FC = () => {
     return 'from-gray-400 to-gray-600';
   };
 
+  const defaultAvatarSrc = `${API_BASE_URL.replace(/\/$/, '')}/avatars/default.svg`;
+
   const filteredPaps = papSuggestions.filter(pap => {
-    // Sanitize searchTerm: trim and normalize whitespace
     const sanitizedSearchTerm = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
-    const matchesSearch = pap.name.toLowerCase().includes(sanitizedSearchTerm) ||
+    const matchesSearch =
+      pap.name.toLowerCase().includes(sanitizedSearchTerm) ||
       pap.bio.toLowerCase().includes(sanitizedSearchTerm) ||
-      pap.interests.some(interest => interest.toLowerCase().includes(sanitizedSearchTerm));
-    
+      pap.interests.some(i => i.toLowerCase().includes(sanitizedSearchTerm));
+
     switch (selectedFilter) {
       case 'high-match':
         return matchesSearch && pap.matchPercentage >= 85;
@@ -105,12 +136,13 @@ const PapsPage: React.FC = () => {
   });
 
   const paginatedPaps = filteredPaps.slice((page - 1) * pageSize, page * pageSize);
+  const visiblePaps = paginatedPaps.slice(0, MAX_RENDER);
 
   return (
     <DashboardLayout onLogout={handleLogout}>
       <div className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 flex flex-col p-8 space-y-6 overflow-y-auto">
-          {/* Header Section */}
+          {/* Header + stats + filters (unchanged UI) */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-8">
             <div className="flex items-center justify-between mb-6">
               <div>
@@ -129,7 +161,6 @@ const PapsPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Stats */}
             <div className="grid grid-cols-3 gap-6">
               <div className="text-center">
                 <div className="text-3xl font-bold text-slate-800">{papSuggestions.length}</div>
@@ -142,7 +173,7 @@ const PapsPage: React.FC = () => {
               <div className="text-center">
                 <div className="text-3xl font-bold text-slate-800">
                   {papSuggestions.length > 0
-                    ? Math.round(papSuggestions.reduce((acc, p) => acc + p.matchPercentage, 0) / papSuggestions.length)
+                    ? Math.round(papSuggestions.reduce((acc, p) => acc + (p.matchPercentage || 0), 0) / papSuggestions.length)
                     : 0
                   }%
                 </div>
@@ -151,10 +182,9 @@ const PapsPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Filters Section */}
+          {/* Filters */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6">
             <div className="flex flex-col lg:flex-row gap-4">
-              {/* Search */}
               <div className="flex-1">
                 <div className="relative">
                   <label htmlFor="searchPaps" className="sr-only">Search paps</label>
@@ -174,7 +204,6 @@ const PapsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Filter Buttons */}
               <div className="flex gap-2">
                 {FILTER_OPTIONS.map(filter => (
                   <button
@@ -195,155 +224,99 @@ const PapsPage: React.FC = () => {
 
           {/* Paps Grid */}
           <div className="grid md:grid-cols-2 gap-6">
-            {/* Placeholder card for demo */}
-            <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6 hover:shadow-3xl hover:scale-105 transition-all duration-300 group">
-              {/* Header */}
-              <div className="flex items-start justify-between mb-4">
-                <div className="flex items-center space-x-4">
-                  <div className="relative">
-                    <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-2xl border-4 border-white/30">
-                      {/* Fake avatar emoji */}
-                      🦄
-                    </div>
-                    <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-green-500 rounded-full border-2 border-white animate-pulse" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-bold text-slate-800">Alex Demo</h3>
-                    <p className="text-sm text-slate-500">Wonderland</p>
-                    <div className="flex items-center space-x-1 mt-1">
-                      <span className="text-sm">😊</span>
-                      <span className="text-sm">🤩</span>
-                      <span className="text-sm">😐</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <div className="inline-flex items-center px-3 py-1 rounded-full bg-gradient-to-r from-emerald-400 to-emerald-600 text-white text-sm font-bold">
-                    92% match
-                  </div>
-                </div>
-              </div>
-              {/* Bio */}
-              <p className="text-slate-600 mb-4 line-clamp-2">
-                Adventurer, dreamer, and passionate journaler. Loves hiking, coding, and discovering new coffee shops.
-              </p>
-              {/* Mutual Interests */}
-              <div className="mb-4">
-                <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Mutual Interests</p>
-                <div className="flex flex-wrap gap-2">
-                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
-                    Hiking
-                  </span>
-                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
-                    Coding
-                  </span>
-                  <span className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
-                    Coffee
-                  </span>
-                </div>
-              </div>
-              {/* Stats */}
-              <div className="flex items-center justify-between text-sm text-slate-500 mb-4">
-                <span>27 journal entries</span>
-                <span>Joined Jun 2024</span>
-              </div>
-              {/* Actions */}
-              <div className="flex gap-3">
-                <button
-                  className="flex-1 px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
-                  disabled
-                  aria-label="View profile (demo)"
-                >
-                  View Profile
-                </button>
-                <button
-                  onClick={() => handleConnectWithPap('demo')}
-                  className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-105"
-                  aria-label="Connect with demo user"
-                >
-                  Connect
-                </button>
-              </div>
-            </div>
             {loading ? (
               <div className="col-span-2 text-center text-lg text-slate-500 py-12">Loading...</div>
-            ) : paginatedPaps.length > 0 ? (
-              paginatedPaps.map((pap) => {
-                // Sanitize user-generated content before rendering
-                const safeName = pap.name.trim().replace(/\s+/g, ' ');
-                const safeBio = pap.bio.trim().replace(/\s+/g, ' ');
-                const safeLocation = pap.location.trim().replace(/\s+/g, ' ');
-                const safeMutualInterests = pap.mutualInterests.map(i => i.trim().replace(/\s+/g, ' '));
+            ) : visiblePaps.length > 0 ? (
+              visiblePaps.map((pap) => {
+                const safeName = (pap.name || '').trim().replace(/\s+/g, ' ');
+                const safeBio = (pap.bio || '').trim().replace(/\s+/g, ' ');
+                const safeLocation = (pap.location || '').toString().trim().replace(/\s+/g, ' ');
+                const safeMutualInterests = (pap.mutualInterests || []).map((i: string) => i.trim().replace(/\s+/g, ' '));
+                const matchPct = typeof pap.matchPercentage === 'number' ? pap.matchPercentage : 0;
+                const joined = pap.joinedDate ? new Date(pap.joinedDate) : null;
+
                 return (
                   <div
                     key={pap.id}
                     className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6 hover:shadow-3xl hover:scale-105 transition-all duration-300 group"
                   >
-                    {/* Header */}
                     <div className="flex items-start justify-between mb-4">
                       <div className="flex items-center space-x-4">
                         <div className="relative">
-                          <div className="w-16 h-16 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center text-2xl border-4 border-white/30">
-                            {pap.avatar}
+                          <div className="w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-blue-500 to-purple-600">
+                            {pap.avatar && typeof pap.avatar === 'string' ? (
+                              <img
+                                src={pap.avatar}
+                                alt={safeName}
+                                className="w-full h-full object-cover"
+                                loading="lazy"
+                                width={64}
+                                height={64}
+                                onError={(e) => {
+                                  const img = e.currentTarget as HTMLImageElement;
+                                  const alreadyFailed = img.dataset.failed === '1';
+                                  if (alreadyFailed) return;
+                                  img.dataset.failed = '1';
+                                  img.src = defaultAvatarSrc;
+                                }}
+                              />
+                            ) : (
+                              <span className="text-2xl">{pap.avatar || '🦄'}</span>
+                            )}
                           </div>
                           {pap.isOnline && (
                             <div className="absolute -bottom-1 -right-1 w-5 h-5 bg-green-500 rounded-full border-2 border-white animate-pulse" />
                           )}
                         </div>
-                        <div>
-                          <h3 className="text-xl font-bold text-slate-800">{safeName}</h3>
-                          <p className="text-sm text-slate-500">{safeLocation}</p>
+
+                        <div className="ml-4 min-w-0">
+                          <h3 className="text-xl font-bold text-slate-800 truncate">{safeName}</h3>
+                          <p className="text-sm text-slate-500 truncate max-w-[220px]">{safeLocation}</p>
                           <div className="flex items-center space-x-1 mt-1">
-                            {pap.recentMoods.slice(0, 3).map((mood, index) => (
+                            {(pap.recentMoods || []).slice(0, 3).map((mood: string, index: number) => (
                               <span key={index} className="text-sm">{getMoodEmoji(mood)}</span>
                             ))}
                           </div>
                         </div>
                       </div>
+
                       <div className="text-right">
-                        <div className={`inline-flex items-center px-3 py-1 rounded-full bg-gradient-to-r ${getMatchColor(pap.matchPercentage)} text-white text-sm font-bold`}>
-                          {pap.matchPercentage}% match
+                        <div className={`inline-flex items-center px-3 py-1 rounded-full bg-gradient-to-r ${getMatchColor(matchPct)} text-white text-sm font-bold`}>
+                          {matchPct}% match
                         </div>
                       </div>
                     </div>
 
-                    {/* Bio */}
                     <p className="text-slate-600 mb-4 line-clamp-2">{safeBio}</p>
 
-                    {/* Mutual Interests */}
                     <div className="mb-4">
                       <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">Mutual Interests</p>
                       <div className="flex flex-wrap gap-2">
                         {safeMutualInterests.map((interest, index) => (
-                          <span
-                            key={index}
-                            className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full"
-                          >
+                          <span key={index} className="px-3 py-1 bg-gradient-to-r from-blue-100 to-purple-100 text-blue-700 text-xs font-medium rounded-full">
                             {interest}
                           </span>
                         ))}
                       </div>
                     </div>
 
-                    {/* Stats */}
                     <div className="flex items-center justify-between text-sm text-slate-500 mb-4">
-                      <span>{pap.journalCount} journal entries</span>
-                      <span>Joined {new Date(pap.joinedDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' })}</span>
+                      <span>{pap.journalCount ?? 0} journal entries</span>
+                      <span>Joined {joined ? joined.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '—'}</span>
                     </div>
 
-                    {/* Actions */}
                     <div className="flex gap-3">
                       <button
-                      onClick={() => handleViewProfile(pap.id)}
-                      className="flex-1 px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
-                      aria-label={`View profile of ${safeName}`}
+                        onClick={() => handleViewProfile(pap.id)}
+                        className="flex-1 px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
+                        aria-label={`View profile of ${safeName}`}
                       >
                         View Profile
                       </button>
                       <button
-                      onClick={() => handleConnectWithPap(pap.id)}
-                      className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-105"
-                      aria-label={`Connect with ${safeName}`}
+                        onClick={() => handleConnectWithPap(pap.id)}
+                        className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-105"
+                        aria-label={`Connect with ${safeName}`}
                       >
                         Connect
                       </button>
@@ -363,6 +336,7 @@ const PapsPage: React.FC = () => {
               </div>
             )}
           </div>
+
           {/* Pagination Controls */}
           <div className="flex justify-center mt-4">
             <button

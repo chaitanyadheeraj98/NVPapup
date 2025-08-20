@@ -39,12 +39,12 @@ export interface IUser extends Document {
   matchProgress?: number;
   credits?: number;
   walletTransactions?: IWalletTxn[];
-  gender: 'male' | 'female';   // required to stay in sync with UI
-  age: number;                 // required to stay in sync with UI
+  gender: 'male' | 'female';
+  age: number;
 }
 
 export interface IUserModel extends Model<IUser> {
-  updatePapcornsFromJournal(userId: string, journalText: string): Promise<void>;
+  updatePapcornsFromJournal(userId: string, journalTextOrAiTags?: string[] | string): Promise<void>;
 }
 
 // ----- Schemas -----
@@ -148,7 +148,6 @@ const UserSchema = new Schema<IUser, IUserModel>(
     },
     credits: { type: Number, default: 0 },
     walletTransactions: { type: [WalletTxnSchema], default: [] },
-    // ---- Sync with UI: required + bounds ----
     gender: {
       type: String,
       enum: ['male', 'female'],
@@ -180,9 +179,24 @@ UserSchema.methods.comparePassword = async function (this: IUser, candidatePassw
 };
 
 // ----- Statics -----
-UserSchema.statics.updatePapcornsFromJournal = async function (userId: string, journalText: string) {
-  const papcorns = extractPapcorns(journalText);
-  await this.findByIdAndUpdate(userId, { papcorns });
+// Safe replacement: only persist papcorns when provided as non-empty AI tag array.
+// Legacy string input is treated as no-op to avoid accidental overwrites.
+UserSchema.statics.updatePapcornsFromJournal = async function (userId: string, journalTextOrAiTags?: string[] | string) {
+  try {
+    if (!userId) return;
+    if (Array.isArray(journalTextOrAiTags) && journalTextOrAiTags.length > 0) {
+      const papcorns = extractPapcorns('', journalTextOrAiTags);
+      if (!papcorns || papcorns.length === 0) return;
+      await this.findByIdAndUpdate(userId, {
+        $addToSet: { interests: { $each: papcorns } },
+        $set: { papcorns }
+      });
+    }
+    // legacy string input => no-op
+    return;
+  } catch (err) {
+    console.error('updatePapcornsFromJournal error (non-fatal):', err);
+  }
 };
 
 // ----- Virtuals -----
