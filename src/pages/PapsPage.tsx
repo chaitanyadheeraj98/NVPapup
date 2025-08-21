@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
@@ -27,7 +27,6 @@ const FILTER_OPTIONS = [
 ] as const;
 
 type FilterKey = typeof FILTER_OPTIONS[number]['key'];
-
 const MAX_RENDER = 40;
 
 const PapsPage: React.FC = () => {
@@ -35,66 +34,39 @@ const PapsPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedFilter, setSelectedFilter] = useState<FilterKey>('all');
   const [papSuggestions, setPapSuggestions] = useState<PapUser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(1);
-  const pageSize = 10; // Number of paps per page
-
-  useEffect(() => {
-    let mounted = true;
-    const controller = new AbortController();
-
-    const fetchPaps = async () => {
-      try {
-        setLoading(true);
-        const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`${API_BASE_URL}/api/paps`, {
-          headers: { Authorization: `Bearer ${token}` },
-          signal: controller.signal
-        });
-
-        const matches = Array.isArray(res.data?.data?.paps)
-          ? res.data.data.paps
-          : Array.isArray(res.data?.matches)
-          ? res.data.matches
-          : Array.isArray(res.data)
-          ? res.data
-          : [];
-
-        if (mounted) {
-          setPapSuggestions(matches);
-          console.debug('Paps fetched:', matches.length);
-        }
-      } catch (err: unknown) {
-        if (axios.isCancel(err)) {
-          console.debug('Paps fetch cancelled');
-        } else {
-          const error = err instanceof Error ? err : new Error(String(err));
-          console.error('Failed to fetch paps:', error.message);
-          if (mounted) setPapSuggestions([]);
-        }
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-
-    fetchPaps();
-
-    // refetch on window focus (lightweight)
-    const onFocus = () => {
-      if (!controller.signal.aborted) fetchPaps();
-    };
-    window.addEventListener('focus', onFocus);
-
-    return () => {
-      mounted = false;
-      controller.abort();
-      window.removeEventListener('focus', onFocus);
-    };
-  }, []);
+  const [loading, setLoading] = useState(false);
+  const [fetched, setFetched] = useState(false);
 
   const handleLogout = () => navigate('/login');
   const handleConnectWithPap = (papId: string) => navigate(`/chat/${papId}`);
   const handleViewProfile = (papId: string) => navigate(`/pap/${papId}`);
+
+  const handleGetPaps = async () => {
+    setLoading(true);
+    try {
+      const token = localStorage.getItem('papup_token');
+      const { data } = await axios.get(`${API_BASE_URL}/api/matchmaking?limit=50`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+
+      const matches: PapUser[] = Array.isArray(data?.matches)
+        ? data.matches
+        : Array.isArray(data?.data?.paps)
+        ? data.data.paps
+        : Array.isArray(data)
+        ? data
+        : [];
+
+      setPapSuggestions(matches);
+      setFetched(true);
+    } catch (e) {
+      console.error('Failed to fetch matches:', e);
+      setPapSuggestions([]);
+      setFetched(true);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getMoodEmoji = (mood: string) => {
     const moodMap: Record<string, string> = {
@@ -117,11 +89,11 @@ const PapsPage: React.FC = () => {
   const defaultAvatarSrc = `${API_BASE_URL.replace(/\/$/, '')}/avatars/default.svg`;
 
   const filteredPaps = papSuggestions.filter(pap => {
-    const sanitizedSearchTerm = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
+    const term = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
     const matchesSearch =
-      pap.name.toLowerCase().includes(sanitizedSearchTerm) ||
-      pap.bio.toLowerCase().includes(sanitizedSearchTerm) ||
-      pap.interests.some(i => i.toLowerCase().includes(sanitizedSearchTerm));
+      pap.name.toLowerCase().includes(term) ||
+      pap.bio.toLowerCase().includes(term) ||
+      pap.interests.some(i => i.toLowerCase().includes(term));
 
     switch (selectedFilter) {
       case 'high-match':
@@ -135,21 +107,22 @@ const PapsPage: React.FC = () => {
     }
   });
 
-  const paginatedPaps = filteredPaps.slice((page - 1) * pageSize, page * pageSize);
-  const visiblePaps = paginatedPaps.slice(0, MAX_RENDER);
+  const visiblePaps = filteredPaps.slice(0, MAX_RENDER);
 
   return (
     <DashboardLayout onLogout={handleLogout}>
       <div className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 flex flex-col p-8 space-y-6 overflow-y-auto">
-          {/* Header + stats + filters (unchanged UI) */}
+          {/* Header + stats */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-8">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h1 className="text-3xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
                   Find Your Paps
                 </h1>
-                <p className="text-slate-600 mt-2">Connect with like-minded journalers who share your mindset and interests</p>
+                <p className="text-slate-600 mt-2">
+                  Connect with like-minded journalers who share your mindset and interests
+                </p>
               </div>
               <div className="text-center">
                 <div className="w-16 h-16 bg-gradient-to-br from-purple-500 to-pink-600 rounded-full flex items-center justify-center mx-auto mb-2">
@@ -173,22 +146,26 @@ const PapsPage: React.FC = () => {
               <div className="text-center">
                 <div className="text-3xl font-bold text-slate-800">
                   {papSuggestions.length > 0
-                    ? Math.round(papSuggestions.reduce((acc, p) => acc + (p.matchPercentage || 0), 0) / papSuggestions.length)
-                    : 0
-                  }%
+                    ? Math.round(
+                        papSuggestions.reduce((acc, p) => acc + (p.matchPercentage || 0), 0) /
+                          papSuggestions.length
+                      )
+                    : 0}
+                  %
                 </div>
                 <div className="text-sm text-slate-500">Avg Match</div>
               </div>
             </div>
           </div>
 
-          {/* Filters */}
+          {/* Filters + Get Paps CTA */}
           <div className="bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-6">
-            <div className="flex flex-col lg:flex-row gap-4">
-              <div className="flex-1">
+            <div className="flex flex-col lg:flex-row gap-4 items-center justify-between">
+              {/* Search */}
+              <div className="flex-1 w-full">
                 <div className="relative">
                   <label htmlFor="searchPaps" className="sr-only">Search paps</label>
-                  <svg className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                   </svg>
                   <input
@@ -204,6 +181,7 @@ const PapsPage: React.FC = () => {
                 </div>
               </div>
 
+              {/* Filter chips + CTA */}
               <div className="flex gap-2">
                 {FILTER_OPTIONS.map(filter => (
                   <button
@@ -218,12 +196,27 @@ const PapsPage: React.FC = () => {
                     {filter.label}
                   </button>
                 ))}
+
+                <button
+                  onClick={handleGetPaps}
+                  disabled={loading}
+                  className="px-4 py-2 rounded-xl font-medium bg-gradient-to-r from-emerald-500 to-emerald-600 text-white shadow-md hover:from-emerald-600 hover:to-emerald-700 transition-all duration-200 disabled:opacity-60"
+                  aria-label="Get Paps"
+                >
+                  {loading ? 'Getting…' : 'Get Paps'}
+                </button>
               </div>
             </div>
           </div>
 
           {/* Paps Grid */}
           <div className="grid md:grid-cols-2 gap-6">
+            {!fetched && !loading && (
+              <div className="col-span-2 text-center text-slate-600 bg-white/70 border border-white/30 p-8 rounded-2xl">
+                Click <b>Get Paps</b> to fetch your matches.
+              </div>
+            )}
+
             {loading ? (
               <div className="col-span-2 text-center text-lg text-slate-500 py-12">Loading...</div>
             ) : visiblePaps.length > 0 ? (
@@ -324,36 +317,17 @@ const PapsPage: React.FC = () => {
                   </div>
                 );
               })
-            ) : (
+            ) : fetched ? (
               <div className="col-span-2 bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-12 text-center">
                 <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto mb-6 flex items-center justify-center">
                   <svg className="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
                 </div>
                 <h3 className="text-2xl font-bold text-slate-800 mb-3">No paps found</h3>
-                <p className="text-slate-600 mb-6">Try adjusting your search or filters to find more journaling companions.</p>
+                <p className="text-slate-600 mb-6">Try adjusting your search or filters.</p>
               </div>
-            )}
-          </div>
-
-          {/* Pagination Controls */}
-          <div className="flex justify-center mt-4">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage(page - 1)}
-              className="px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
-            >
-              Previous
-            </button>
-            <span className="mx-2 text-slate-600">Page {page}</span>
-            <button
-              disabled={page * pageSize >= filteredPaps.length}
-              onClick={() => setPage(page + 1)}
-              className="px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
-            >
-              Next
-            </button>
+            ) : null}
           </div>
         </div>
       </div>

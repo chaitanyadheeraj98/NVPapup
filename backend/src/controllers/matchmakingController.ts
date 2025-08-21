@@ -145,87 +145,106 @@ export const getMatches = async (req: Request, res: Response) => {
 
     const cache = embedCache();
 
-    // Extract user's tags
+    // Extract user's tags (for embeddings) and interests (for mutual interests)
     const myTags = selectUserTags(me);
-    if (myTags.length === 0) {
-      return res.json({ matches: [] });
-    }
-    const myVec = await embedTags(myTags, cache);
+    const myInterests = normalizeTags(me.interests);
+
+    // compute myVec only if tags exist (otherwise leave empty to avoid API calls)
+    const myVec = myTags.length ? await embedTags(myTags, cache) : [];
+
+    // parse excludeIds (allow comma-separated or repeated params)
+    const excludeParam = req.query.excludeIds;
+    const excludeIds: string[] = Array.isArray(excludeParam)
+      ? (excludeParam as string[]).flatMap(x => String(x).split(','))
+      : String(excludeParam || '')
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean);
+    const excludeSet = new Set<string>(excludeIds.map(id => String(id)));
 
     // Candidate filter: exclude current user AND require explicit gender that matches desiredGender (case-insensitive)
     interface CandidateFilter {
       _id: { $ne: string | object };
       gender: RegExp;
     }
-    
+
     const candidateFilter: CandidateFilter = {
       _id: { $ne: currentUserId },
-      gender: new RegExp(`^${desiredGender}$`, 'i') // ensures candidate has gender and it matches exactly male/female (case-insensitive)
+      gender: new RegExp(`^${desiredGender}$`, 'i')
     };
 
     // fetch candidates (project minimal fields)
-    const rawCandidates = await User.find(candidateFilter)
+    let rawCandidates = await User.find(candidateFilter)
       .select('_id name avatar bio papcorns interests lastActive recentMoods isOnline location joinDate journalCount gender')
       .lean();
+
+    // drop already-seen ids early (no embedding work)
+    if (excludeSet.size) {
+      rawCandidates = rawCandidates.filter(u => !excludeSet.has(String(u._id)));
+    }
 
     // allow limit query param
     const limit = Math.max(1, Math.min(Number(req.query.limit) || 50, 200));
 
-    // compute match objects
+    // compute match objects (map and keep errors per candidate isolated)
     const results = await Promise.all(
       rawCandidates.map(async (u: UserCandidate) => {
-        const tags = selectUserTags(u);
-        const vec = await embedTags(tags, cache);
-        const sim = myVec.length && vec.length ? cosineSimilarity(myVec, vec) : 0;
+        try {
+          const tags = selectUserTags(u);
+          const vec = tags.length ? await embedTags(tags, cache) : [];
+          const sim = myVec.length && vec.length ? cosineSimilarity(myVec, vec) : 0;
 
-        const mutual = (() => {
-          const A = new Set(myTags);
-          const B = new Set(tags);
-          const m: string[] = [];
-          for (const t of A) if (B.has(t)) m.push(t);
-          return m.slice(0, 8);
-        })();
+          // mutual interests should come from interests fields
+          const candInterests = normalizeTags(u.interests);
+          const mutual = [...new Set(myInterests.filter(i => candInterests.includes(i)))].slice(0, 8);
 
-        // Build avatar URL that points to frontend assets when backend does not host avatars
-        const avatarRaw = String(u.avatar || '').trim();
-        let avatarUrl = avatarRaw;
-        if (!avatarRaw.startsWith('http') && !avatarRaw.startsWith('data:')) {
-          const clean = avatarRaw.replace(/^\/+/, '');
-          const pathPart = clean ? (clean.startsWith('avatars/') ? clean : `avatars/${clean}`) : 'avatars/default.svg';
-          avatarUrl = `${frontendBase}/${pathPart}`;
+          // Build avatar URL that points to frontend assets when backend does not host avatars
+          const avatarRaw = String(u.avatar || '').trim();
+          let avatarUrl = avatarRaw;
+          if (!avatarRaw.startsWith('http') && !avatarRaw.startsWith('data:')) {
+            const clean = avatarRaw.replace(/^\/+/, '');
+            const pathPart = clean ? (clean.startsWith('avatars/') ? clean : `avatars/${clean}`) : 'avatars/default.svg';
+            avatarUrl = `${frontendBase}/${pathPart}`;
+          }
+
+          const matchPercentage = Math.max(0, Math.min(100, Math.round((sim || 0) * 100)));
+
+          return {
+            id: String(u._id),
+            name: u.name || '',
+            avatar: avatarUrl,
+            bio: u.bio || '',
+            interests: Array.isArray(u.interests) ? u.interests : [],
+            recentMoods: Array.isArray(u.recentMoods) ? u.recentMoods.slice(0, 3) : [],
+            journalCount: typeof u.journalCount === 'number' ? u.journalCount : 0,
+            matchPercentage,
+            similarityScore: sim,
+            isOnline: !!u.isOnline,
+            location: u.location || '',
+            joinedDate: u.joinDate ? new Date(u.joinDate).toISOString() : null,
+            lastActive: u.lastActive || null,
+            mutualInterests: mutual,
+            gender: u.gender || null
+          };
+        } catch (candidateErr) {
+          console.warn(`Error processing candidate ${String(u._id)}:`, candidateErr instanceof Error ? candidateErr.message : String(candidateErr));
+          return null;
         }
-
-        const matchPercentage = Math.max(0, Math.min(100, Math.round((sim || 0) * 100)));
-
-        return {
-          id: String(u._id),
-          name: u.name || '',
-          avatar: avatarUrl,
-          bio: u.bio || '',
-          interests: Array.isArray(u.interests) ? u.interests : [],
-          recentMoods: Array.isArray(u.recentMoods) ? u.recentMoods.slice(0, 3) : [],
-          journalCount: typeof u.journalCount === 'number' ? u.journalCount : 0,
-          matchPercentage,
-          similarityScore: sim,
-          isOnline: !!u.isOnline,
-          location: u.location || '',
-          joinedDate: u.joinDate ? new Date(u.joinDate).toISOString() : null,
-          lastActive: u.lastActive || null,
-          mutualInterests: mutual,
-          gender: u.gender || null
-        };
       })
     );
 
+    // remove nulls
+    const validResults = results.filter((r): r is NonNullable<typeof r> => Boolean(r));
+
     // sort by match then lastActive
-    results.sort((a, b) => {
+    validResults.sort((a, b) => {
       if (b.matchPercentage !== a.matchPercentage) return b.matchPercentage - a.matchPercentage;
       const ta = a.lastActive ? new Date(a.lastActive).getTime() : 0;
       const tb = b.lastActive ? new Date(b.lastActive).getTime() : 0;
       return tb - ta;
     });
 
-    return res.json({ matches: results.slice(0, limit) });
+    return res.json({ matches: validResults.slice(0, limit) });
   } catch (err: unknown) {
     console.error('Get matches error:', err instanceof Error ? err.message : String(err));
     return res.status(500).json({ error: 'Server error fetching matches' });
