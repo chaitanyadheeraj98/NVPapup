@@ -26,6 +26,7 @@ export interface IUser extends Document {
     theme: 'light' | 'dark' | 'auto';
     notifications: boolean;
     privacy: 'private' | 'friends' | 'public';
+    autoBioEnabled?: boolean; // NEW persisted toggle for automatic AI bio updates
   };
   interests: string[];
   location?: string;
@@ -112,7 +113,8 @@ const UserSchema = new Schema<IUser, IUserModel>(
         type: String,
         enum: ['private', 'friends', 'public'],
         default: 'private'
-      }
+      },
+      autoBioEnabled: { type: Boolean, default: false } // NEW persisted flag
     },
     interests: [
       {
@@ -169,7 +171,7 @@ const UserSchema = new Schema<IUser, IUserModel>(
 UserSchema.pre('save', async function (this: IUser, next) {
   if (!this.isModified('password')) return next();
 
-  const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || '12');
+  const saltRounds = parseInt(process.env.BCRYPT_SALT_ROUNDS || '12', 10);
   this.password = await bcrypt.hash(this.password as string, saltRounds);
   next();
 });

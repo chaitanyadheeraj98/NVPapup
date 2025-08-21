@@ -30,32 +30,28 @@ async function safePostToProvider(
       const axiosErr = isAxiosLike(err) ? err : undefined;
       const status = axiosErr?.response?.status;
       const isTransient = status === 429 || status === 503 || status === 504 || !status;
-      // If last attempt or non-transient error -> rethrow
       if (attempt === MAX_ATTEMPTS || !isTransient) {
         throw err;
       }
-      // backoff ms
       const backoff = 300 * Math.pow(2, attempt - 1);
       await new Promise(r => setTimeout(r, backoff));
     }
   }
-  // should never reach here
   throw new Error('safePostToProvider failed unexpectedly');
 }
 
 const chatWithAI = async (req: Request, res: Response) => {
   try {
     const { conversation } = req.body as { conversation: ConversationMessage[] };
-    const userId = req.user?.id; // Get user ID from request
-    
+    const userId = req.user?.id;
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized: User not authenticated' });
     }
-    
-    const user = await User.findById(userId); // Fetch user from database
-    const name = user?.name || 'User'; // Get user's name
-    const bio = user?.bio || 'a user'; // Get user's bio, default to 'a user' if not set
-    
+
+    const user = await User.findById(userId);
+    const name = user?.name || 'User';
+    const bio = user?.bio || 'a user';
+
     const systemPrompt: ConversationMessage = {
       role: 'system',
       content: `You are ${ASSISTANT_NAME},talking to ${name}, a warm, emotionally intelligent AI journaling and dating companion.
@@ -82,7 +78,6 @@ Always end with a gentle question or supportive follow-up. Always ask one questi
     const aiMessage = data.candidates?.[0]?.content?.parts?.[0]?.text || `No response from ${ASSISTANT_NAME}.`;
     return res.json({ aiMessage, assistant: ASSISTANT_NAME });
   } catch (error: unknown) {
-    // Log helpful diagnostics but avoid leaking provider secrets
     if (isAxiosLike(error)) {
       const snippet =
         typeof error.response?.data === 'string'
@@ -93,7 +88,6 @@ Always end with a gentle question or supportive follow-up. Always ask one questi
         status: error.response?.status,
         bodySnippet: snippet
       });
-      // Map provider errors to 502 (Bad Gateway)
       const statusCode = error.response?.status ? 502 : 500;
       return res
         .status(statusCode)
@@ -110,14 +104,14 @@ Always end with a gentle question or supportive follow-up. Always ask one questi
 
 const summarizeConversation = async (req: Request, res: Response) => {
   try {
-    const userId = req.user?.id; // Get user ID from request
-    
+    const userId = req.user?.id;
     if (!userId) {
       return res.status(401).json({ error: 'Unauthorized: User not authenticated' });
     }
-    
-    const user = await User.findById(userId); // Fetch user from database
-    const name = user?.name || 'User'; // Get user's name
+
+    const user = await User.findById(userId);
+    const name = user?.name || 'User';
+    const canAutoBio = !!user?.preferences?.autoBioEnabled;
 
     const { conversation } = req.body as { conversation: ConversationMessage[] };
 
@@ -153,56 +147,54 @@ For the bio, create a short personal description based on the conversation conte
     const summaryMatch = aiText.match(/SUMMARY:\s*([\s\S]*?)\nTAGS:/i);
     const tagsMatch = aiText.match(/TAGS:\s*([\s\S]*?)\nBIO:/i);
     const bioMatch = aiText.match(/BIO:\s*(.*)/i);
-    
-  // Only do one bio update
-  if (bioMatch && req.user?.id) {
-    let newBio = bioMatch[1].trim();
-    
-    // Check if the bio contains multiple options and select the "Very concise" one
-    const option4Match = newBio.match(/\*\*Option 4 \(Very concise\):\*\*\s*>(.*?)(?:\*\*|$)/s);
-    if (option4Match) {
-    // Extract just the "Very concise" option
-    newBio = option4Match[1].trim();
+
+    // If AI produced a bio and user has enabled auto-bio, persist it. Otherwise skip DB update.
+    if (bioMatch && req.user?.id) {
+      const generatedBio = bioMatch[1].trim();
+
+      if (canAutoBio) {
+        let newBio = generatedBio;
+        // Prefer "Very concise" option if present
+        const option4Match = newBio.match(/\*\*Option 4 \(Very concise\):\*\*\s*>(.*?)(?:\*\*|$)/s);
+        if (option4Match) newBio = option4Match[1].trim();
+
+        try {
+          const currentUser = await User.findById(req.user.id);
+          const existingBio = currentUser?.bio || '';
+
+          let finalBio = newBio;
+          if (existingBio && newBio) {
+            const bioCombinePrompt = {
+              contents: [{
+                parts: [{
+                  text: `Previous bio: "${existingBio}"
+New bio insight: "${newBio}"
+Combine these two bios into a single coherent bio.
+Keep it concise, strictly under 50 words.
+Avoid mentioning the names ${name} and ${ASSISTANT_NAME}.`
+                }]
+              }]
+            };
+            const bioResp = await safePostToProvider(url, bioCombinePrompt, headers);
+            finalBio = bioResp.data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || newBio;
+          }
+
+          await User.findByIdAndUpdate(req.user.id, { bio: finalBio });
+          console.log(`Updated bio for user ${req.user.id}`);
+        } catch (dbError) {
+          console.error('Failed to update user bio:', dbError);
+        }
+      } else {
+        // Auto-bio disabled: do not persist. Log at debug level.
+        console.debug(`Auto-bio disabled for user ${req.user.id}; skipping DB update.`);
+      }
     }
-    
-    try {
-    // Get current user and their existing bio
-    const currentUser = await User.findById(req.user.id);
-    const existingBio = currentUser?.bio || '';
-    
-    let finalBio = newBio;
-    
-    if (existingBio && newBio) {
-      // If we have both bios, ask AI to combine them
-      const bioCombinePrompt = {
-        contents: [{ 
-          parts: [{ 
-        text: `Previous bio: "${existingBio}"
-      New bio insight: "${newBio}"
-      Combine these two bios into a single coherent bio. 
-      Keep it concise, strictly under 50 words. 
-      Avoid mentioning the names ${name} and ${ASSISTANT_NAME}.` 
-          }] 
-        }]
-      };
-      const bioResp = await safePostToProvider(url, bioCombinePrompt, headers);
-      finalBio = bioResp.data.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || newBio;
-    }
-    
-    // Update user with the final bio - only once!
-    await User.findByIdAndUpdate(req.user.id, { bio: finalBio });
-    console.log(`Updated bio for user ${req.user.id}`);
-  } catch (dbError) {
-    console.error("Failed to update user bio:", dbError);
-  }
-}
 
     const headline = headlineMatch ? headlineMatch[1].trim() : '';
     const summary = summaryMatch ? summaryMatch[1].trim() : '';
     const tags = tagsMatch ? tagsMatch[1].split(',').map(t => t.trim()).filter(Boolean) : [];
     const bio = bioMatch ? bioMatch[1].trim() : '';
 
-    // Combine AI tags and extracted keywords using papcornExtractor
     const conversationText = (conversation || []).map(msg => msg.content).join(' ');
     const papcorns = extractPapcorns(conversationText, tags);
 
