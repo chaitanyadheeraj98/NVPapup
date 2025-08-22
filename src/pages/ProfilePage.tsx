@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
 import axios from 'axios';
 import { API_BASE_URL } from '../config';
-import type { JournalEntry } from '../types';
 
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
@@ -92,46 +91,69 @@ const ProfilePage: React.FC = () => {
   }, [showAvatarSelector]);
 
   useEffect(() => {
+    let mounted = true;
+    let intervalId: number | null = null;
+    const bcAvailable = typeof BroadcastChannel !== 'undefined';
+    const channel = bcAvailable ? new BroadcastChannel('papup-journal') : null;
+
     const fetchJournalStats = async () => {
       try {
         const token = localStorage.getItem('papup_token');
-        const res = await axios.get(`${API_BASE_URL}/api/journal`, {
+        // use the dedicated stats endpoint (avoid conditional GET / caching issues)
+        const res = await axios.get(`${API_BASE_URL}/api/journal/stats`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
-        const entries: JournalEntry[] = res.data.data?.journals || [];
 
-        const totalEntries = entries.length;
-        const dates = entries
-          .map(entry => new Date(entry.date).setHours(0, 0, 0, 0))
-          .sort((a, b) => b - a);
-        let streak = 0;
-        const current = new Date();
-        current.setHours(0, 0, 0, 0);
-        for (let i = 0; i < dates.length; i++) {
-          if (dates[i] === current.getTime()) {
-            streak++;
-            current.setDate(current.getDate() - 1);
-          } else if (dates[i] === current.getTime() - 86400000) {
-            streak++;
-            current.setDate(current.getDate() - 1);
-          } else {
-            break;
-          }
+        if (res.data?.success && res.data?.data) {
+          const data = res.data.data;
+          // backend should return totalEntries, dayStreak and either avgMood or moodPercent
+          const totalEntries = Number(data.totalEntries ?? 0);
+          const dayStreak = Number(data.dayStreak ?? 0);
+          const avgMood = typeof data.moodPercent === 'number' ? Math.round(data.moodPercent) : Math.round(data.avgMood ?? 0);
+
+          if (mounted) setJournalStats({ totalEntries, dayStreak, avgMood });
+        } else {
+          // fallback to zeros when response shape unexpected
+          if (mounted) setJournalStats({ totalEntries: 0, dayStreak: 0, avgMood: 0 });
         }
-
-        let avgMood = 0;
-        if (entries.length > 0) {
-          const moodSum = entries.reduce((acc, entry) => acc + (typeof entry.mood === 'number' ? entry.mood : 0), 0);
-          avgMood = Math.round((moodSum / entries.length) * 20);
-        }
-
-        setJournalStats({ totalEntries, dayStreak: streak, avgMood });
       } catch (error) {
         console.error('Failed to fetch journal stats:', error);
       }
     };
 
+    // initial fetch + polling
     fetchJournalStats();
+    intervalId = window.setInterval(fetchJournalStats, 10000);
+
+    // same-page custom event
+    const handleJournalUpdated = () => fetchJournalStats();
+    window.addEventListener('journalUpdated', handleJournalUpdated);
+
+    // cross-tab localStorage (fires in other tabs)
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'papup_journal_update') fetchJournalStats();
+    };
+    window.addEventListener('storage', handleStorage);
+
+    // refresh on visibility (when tab becomes active)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') fetchJournalStats();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // BroadcastChannel cross-tab same-origin
+    if (channel) {
+      channel.addEventListener('message', fetchJournalStats);
+    }
+
+    return () => {
+      mounted = false;
+      if (intervalId !== null) clearInterval(intervalId);
+      window.removeEventListener('journalUpdated', handleJournalUpdated);
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (channel) channel.close();
+    };
   }, []);
 
   const handleLogout = () => {

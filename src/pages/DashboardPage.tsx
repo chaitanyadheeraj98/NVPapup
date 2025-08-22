@@ -148,6 +148,18 @@ const DashboardPage: React.FC = () => {
     setLoading(true);
     try {
       const result = await saveJournalEntry(pendingHeadline, pendingSummary, mood, pendingTags);
+
+      // notify other listeners/tabs to refresh journals/stats
+      try {
+        const bc = new BroadcastChannel('papup-journal');
+        bc.postMessage('updated');
+        bc.close();
+      } catch {
+        // Intentionally left blank: no action needed on BroadcastChannel error
+      }
+      window.dispatchEvent(new Event('journalUpdated'));
+      localStorage.setItem('papup_journal_update', Date.now().toString());
+
       window.dispatchEvent(new Event('progress:refresh'));
       setEarnedCredits(result?.creditsToAdd ?? 0);
       setEarnedQuality(typeof result?.qualityScore === 'number' ? result.qualityScore : null);

@@ -41,52 +41,56 @@ const JournalPage: React.FC = () => {
       setLoading(true);
       try {
         const token = localStorage.getItem('papup_token');
-        // Always send page and limit to avoid backend 400 error
         const response = await axios.get(
           `${API_BASE_URL}/api/journal?page=1&limit=100`,
-          { headers: { Authorization: `Bearer ${token}` } }
+          { headers: token ? { Authorization: `Bearer ${token}` } : {} }
         );
         const entries = response.data.data?.journals || [];
         setJournalEntries(entries);
 
-        // Fetch stats from backend (sync with Dashboard)
         const statsRes = await axios.get(`${API_BASE_URL}/api/journal/stats`, {
-          headers: { Authorization: `Bearer ${token}` }
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
         if (statsRes.data?.success && statsRes.data?.data) {
           setStats(statsRes.data.data);
         }
-      } catch (error: unknown) {
+      } catch (error) {
         console.error(error);
-        let message = 'Failed to fetch journals or stats.';
-
-        interface AxiosError {
-          response?: {
-            data?: {
-              message?: string;
-            };
-          };
-          message?: string;
-        }
-
-        if (typeof error === 'object' && error !== null) {
-          const err = error as AxiosError;
-          if ('response' in err && typeof err.response?.data?.message === 'string') {
-            message += '\n' + err.response.data.message;
-          } else if ('message' in err && typeof err.message === 'string') {
-            message += '\n' + err.message;
-          }
-        }
-        alert(message);
+        alert('Failed to fetch journals or stats.');
       } finally {
         setLoading(false);
       }
     };
+
     fetchJournalsAndStats();
-    // Listen for refresh events (e.g., after journal creation)
-    const refreshHandler = () => fetchJournalsAndStats();
-    window.addEventListener('progress:refresh', refreshHandler);
-    return () => window.removeEventListener('progress:refresh', refreshHandler);
+    const bcAvailable = typeof BroadcastChannel !== 'undefined';
+    const channel = bcAvailable ? new BroadcastChannel('papup-journal') : null;
+
+    const refresh = () => fetchJournalsAndStats();
+
+    // same-channel event
+    window.addEventListener('journalUpdated', refresh);
+
+    // cross-tab localStorage
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === 'papup_journal_update') refresh();
+    };
+    window.addEventListener('storage', handleStorage);
+
+    // visibility change
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    if (channel) channel.addEventListener('message', refresh);
+
+    return () => {
+      window.removeEventListener('journalUpdated', refresh);
+      window.removeEventListener('storage', handleStorage);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      if (channel) channel.close();
+    };
   }, []);
 
   const handleLogout = () => navigate('/login');
