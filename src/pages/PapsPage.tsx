@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import DashboardLayout from '../components/DashboardLayout';
@@ -7,16 +7,16 @@ import { API_BASE_URL } from '../config';
 interface PapUser {
   id: string;
   name: string;
-  avatar: string;
-  bio: string;
+  avatar?: string;
+  bio?: string;
   interests: string[];
+  mutualInterests?: string[];
   recentMoods: ('happy' | 'sad' | 'neutral' | 'excited' | 'anxious')[];
   journalCount: number;
   matchPercentage: number;
   isOnline: boolean;
-  location: string;
-  joinedDate: string;
-  mutualInterests?: string[];
+  location?: string;
+  joinedDate?: string;
 }
 
 const FILTER_OPTIONS = [
@@ -36,17 +36,42 @@ const PapsPage: React.FC = () => {
   const [papSuggestions, setPapSuggestions] = useState<PapUser[]>([]);
   const [loading, setLoading] = useState(false);
   const [fetched, setFetched] = useState(false);
+  const [addingId, setAddingId] = useState<string | null>(null);
+
+  // NEW: modal state for confirmation instead of alert popup
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalPapName, setModalPapName] = useState<string | null>(null);
 
   const handleLogout = () => navigate('/login');
   const handleConnectWithPap = (papId: string) => navigate(`/chat/${papId}`);
-  const handleViewProfile = (papId: string) => navigate(`/pap/${papId}`);
+
+  // when modal is open, prevent background scroll
+  useEffect(() => {
+    if (modalOpen) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => {
+      document.body.style.overflow = '';
+    };
+  }, [modalOpen]);
+
+  // allow Esc to close modal
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && modalOpen) setModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [modalOpen]);
 
   const handleGetPaps = async () => {
     setLoading(true);
     try {
       const token = localStorage.getItem('papup_token');
       const { data } = await axios.get(`${API_BASE_URL}/api/matchmaking?limit=50`, {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
       });
 
       const matches: PapUser[] = Array.isArray(data?.matches)
@@ -65,6 +90,41 @@ const PapsPage: React.FC = () => {
       setFetched(true);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleAddPap = async (pap: PapUser) => {
+    if (addingId) return;
+    setAddingId(pap.id);
+    try {
+      const token = localStorage.getItem('papup_token');
+      await axios.post(
+        `${API_BASE_URL}/api/papslist`,
+        {
+          contactUserId: pap.id,
+          name: pap.name,
+          avatar: pap.avatar,
+          bio: pap.bio,
+          interests: pap.interests,
+          mutualInterests: pap.mutualInterests ?? [],
+          recentMoods: pap.recentMoods,
+          journalCount: pap.journalCount,
+          matchPercentage: pap.matchPercentage,
+          isOnline: pap.isOnline,
+          location: pap.location,
+          joinedDate: pap.joinedDate,
+        },
+        { headers: token ? { Authorization: `Bearer ${token}` } : undefined }
+      );
+
+      // REPLACED alert with modal
+      setModalPapName(pap.name);
+      setModalOpen(true);
+    } catch (err) {
+      console.error('Failed to add pap', err);
+      alert('Failed to add Pap.');
+    } finally {
+      setAddingId(null);
     }
   };
 
@@ -92,8 +152,9 @@ const PapsPage: React.FC = () => {
     const term = searchTerm.trim().replace(/\s+/g, ' ').toLowerCase();
     const matchesSearch =
       pap.name.toLowerCase().includes(term) ||
-      pap.bio.toLowerCase().includes(term) ||
-      pap.interests.some(i => i.toLowerCase().includes(term));
+      (pap.bio || '').toLowerCase().includes(term) ||
+      pap.interests.some(i => i.toLowerCase().includes(term)) ||
+      (pap.mutualInterests || []).some(i => i.toLowerCase().includes(term));
 
     switch (selectedFilter) {
       case 'high-match':
@@ -101,7 +162,7 @@ const PapsPage: React.FC = () => {
       case 'online':
         return matchesSearch && pap.isOnline;
       case 'new':
-        return matchesSearch && new Date(pap.joinedDate) > new Date('2024-05-01');
+        return matchesSearch && pap.joinedDate && new Date(pap.joinedDate) > new Date('2024-05-01');
       default:
         return matchesSearch;
     }
@@ -300,18 +361,19 @@ const PapsPage: React.FC = () => {
 
                     <div className="flex gap-3">
                       <button
-                        onClick={() => handleViewProfile(pap.id)}
-                        className="flex-1 px-4 py-2 bg-white/70 hover:bg-white/90 text-slate-700 font-medium rounded-xl transition-all duration-200 border border-white/30"
-                        aria-label={`View profile of ${safeName}`}
-                      >
-                        View Profile
-                      </button>
-                      <button
                         onClick={() => handleConnectWithPap(pap.id)}
                         className="flex-1 px-4 py-2 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-medium rounded-xl transition-all duration-200 transform hover:scale-105"
                         aria-label={`Connect with ${safeName}`}
                       >
                         Connect
+                      </button>
+                      <button
+                        onClick={() => handleAddPap(pap)}
+                        disabled={addingId === pap.id}
+                        className="flex-1 px-4 py-2 bg-green-600 hover:bg-green-700 text-white font-medium rounded-xl transition disabled:opacity-60"
+                        aria-label={`Add ${safeName} to your Paps List`}
+                      >
+                        {addingId === pap.id ? 'Adding…' : 'Add Pap'}
                       </button>
                     </div>
                   </div>
@@ -321,7 +383,7 @@ const PapsPage: React.FC = () => {
               <div className="col-span-2 bg-gradient-to-br from-white/90 to-slate-50/90 backdrop-blur-lg rounded-3xl shadow-2xl border border-white/30 p-12 text-center">
                 <div className="w-24 h-24 bg-gradient-to-br from-blue-500 to-purple-600 rounded-full mx-auto mb-6 flex items-center justify-center">
                   <svg className="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                   </svg>
                 </div>
                 <h3 className="text-2xl font-bold text-slate-800 mb-3">No paps found</h3>
@@ -331,6 +393,53 @@ const PapsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* CONFIRMATION MODAL - dims background and offers actions */}
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pap-added-title"
+          className="fixed inset-0 z-50 flex items-center justify-center"
+        >
+          {/* overlay */}
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setModalOpen(false)}
+            aria-hidden="true"
+          />
+
+          {/* modal content */}
+          <div className="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl w-full max-w-md mx-4 p-6 z-10">
+            <h2 id="pap-added-title" className="text-xl font-bold text-slate-900 dark:text-white mb-2">
+              🎉 Added to your Paps List
+            </h2>
+            <p className="text-slate-600 dark:text-slate-300 mb-4">
+              {modalPapName ? `${modalPapName} has been added to your Paps List.` : 'Pap added to your list.'}
+            </p>
+
+            <div className="flex gap-3 justify-end">
+              <button
+                onClick={() => {
+                  setModalOpen(false);
+                }}
+                className="px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-700 hover:bg-slate-50"
+              >
+                Close
+              </button>
+              <button
+                onClick={() => {
+                  setModalOpen(false);
+                  navigate('/paps-list');
+                }}
+                className="px-4 py-2 bg-gradient-to-r from-emerald-500 to-emerald-600 text-white rounded-lg shadow"
+              >
+                View Paps List
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 };

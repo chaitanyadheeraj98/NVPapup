@@ -43,6 +43,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
   const handleProfileClick = () => navigate('/profile');
   const handleJournalsClick = () => navigate('/journals');
   const handlePapsClick = () => navigate('/paps');
+  const handlePapsListClick = () => navigate('/paps-list'); // new handler
   const handleDashboardClick = () => navigate('/dashboard');
   const handleNewEntry = () => navigate('/dashboard');
   const handleWalletClick = () => navigate('/wallet');
@@ -51,7 +52,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
   return (
     <div className="layout">
       {/* Global styles injected here to keep this component self-contained.
-          These ensure the sidebar's scrollbar track/thumb are transparent across browsers. */}
+          These ensure the sidebar's scrollbar track/thumb are translucent across browsers. */}
       <style>{`
         /* Firefox: thin light translucent thumb on a faint track */
         .sidebar .body {
@@ -135,6 +136,19 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
                 </svg>
               </div>
               <span className="font-medium">Paps</span>
+            </button>
+
+            {/* New: Paps List (like a friends list) */}
+            <button
+              onClick={handlePapsListClick}
+              className="w-full text-left p-3 rounded-xl text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all duration-200 flex items-center space-x-3 group"
+            >
+              <div className="w-5 h-5 rounded-lg bg-slate-600 group-hover:bg-indigo-500 transition-colors flex items-center justify-center">
+                <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">
+                  <path d="M13 7a3 3 0 11-6 0 3 3 0 016 0zM4 14s1-1 4-1 4 1 4 1v1H4v-1zm8 0v1h4v-1s-1-1-4-1-4 1-4 1v1h4v-1z" />
+                </svg>
+              </div>
+              <span className="font-medium">Paps List</span>
             </button>
 
             <button

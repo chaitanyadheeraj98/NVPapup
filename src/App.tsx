@@ -12,6 +12,7 @@ import './App.css';
 import ChatPage from './pages/ChatPage';
 import WalletPage from './pages/WalletPage';
 import PublicForum from './pages/PublicForumPage';
+import PapsListPage from './pages/PapsListPage'; // ✅ added import
 
 function App() {
   return (
@@ -65,6 +66,14 @@ function App() {
           element={
             <ProtectedRoute>
               <PapsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/paps-list" // ✅ added route
+          element={
+            <ProtectedRoute>
+              <PapsListPage />
             </ProtectedRoute>
           }
         />
