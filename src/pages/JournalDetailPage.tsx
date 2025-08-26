@@ -58,7 +58,7 @@ const JournalDetailPage: React.FC = () => {
     setError(null);
     try {
       const token = localStorage.getItem('papup_token');
-      await axios.delete(`${API_BASE_URL}/journal/${id}`, {
+      await axios.delete(`${API_BASE_URL}/api/journal/${id}`, {
         headers: { Authorization: `Bearer ${token}` }
       });
       navigate('/journals');
