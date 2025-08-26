@@ -1,3 +1,4 @@
+// src/pages/DashboardPage.tsx
 import { useState, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import DashboardLayout from '../components/DashboardLayout';
@@ -5,6 +6,7 @@ import axios from 'axios';
 import MoodModal from '../components/MoodModal';
 import MatchProgressBar from '../components/MatchProgressBar';
 import CreditsOverlay from '../components/CreditsOverlay';
+import VoiceDock from '../components/VoiceDock';
 import { API_BASE_URL } from '../config';
 
 interface ConversationMessage {
@@ -113,6 +115,22 @@ const DashboardPage: React.FC = () => {
     }
   }, [chatInput, conversation]);
 
+  // VoiceDock -> send spoken text to AI, speak reply
+  const sendSpokenToAI = useCallback(async (text: string) => {
+    const sanitized = text.trim().replace(/\s+/g, ' ');
+    if (!sanitized) return '';
+    const updated = [...conversation, { role: 'user', content: sanitized }];
+    setConversation(updated);
+    setLoading(true);
+    try {
+      const aiMessage = await sendChatToAI(updated);
+      setConversation([...updated, { role: 'assistant', content: aiMessage }]);
+      return aiMessage;
+    } finally {
+      setLoading(false);
+    }
+  }, [conversation]);
+
   // When Papup is clicked, summarize and open mood modal
   const handlePapup = useCallback(async () => {
     setLoading(true);
@@ -174,7 +192,7 @@ const DashboardPage: React.FC = () => {
     }
   }, [pendingSummary, pendingHeadline, pendingTags, fetchStats]);
 
-  const chatInputRef = useCallback((node: HTMLInputElement | null) => {
+  const chatInputRef = useCallback((node: HTMLTextAreaElement | null) => {
     if (node) {
       // No-op, just for scrolling
     }
@@ -184,7 +202,7 @@ const DashboardPage: React.FC = () => {
     const input = document.getElementById('dashboard-chat-input');
     if (input) {
       input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      input.focus();
+      (input as HTMLTextAreaElement).focus();
     }
   };
 
@@ -285,6 +303,11 @@ const DashboardPage: React.FC = () => {
           {/* Chat Input Area - pinned to bottom, can grow */}
           <div className="bg-white/80 backdrop-blur-lg border-t border-white/20 p-6 rounded-t-2xl shadow-lg shrink-0">
             <div className="max-w-4xl mx-auto">
+              {/* Voice Dock */}
+              <div className="mb-4">
+                <VoiceDock onSend={sendSpokenToAI} />
+              </div>
+
               {/* Input Header */}
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center space-x-2">
@@ -298,6 +321,7 @@ const DashboardPage: React.FC = () => {
                   <span>AI-powered responses</span>
                 </div>
               </div>
+
               <div className="flex items-center space-x-4">
                 <div className="flex items-center space-x-2">
                   <div className="w-8 h-8 bg-gradient-to-r from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
