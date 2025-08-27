@@ -4,7 +4,6 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import winston from 'winston';
-import mongoose from 'mongoose';
 import http from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import connectDatabase from './config/database';
@@ -13,6 +12,7 @@ import ChatMessage from './models/ChatMessage';
 import path from 'path';
 import fs from 'fs';
 import jwt from 'jsonwebtoken';
+import { optionalAuth } from './middleware/auth';
 
 dotenv.config();
 
@@ -100,7 +100,15 @@ app.use('/avatars', express.static(avatarsDir, { maxAge: '1d' }));
 // Fallback route: redirect to frontend's avatars if backend file not found
 app.get('/avatars/:file(*)', (req, res, next) => {
   const requested = req.params.file || '';
-  const filePath = path.join(avatarsDir, requested);
+  // basic sanitization: reject attempts to traverse directories or use absolute paths
+  if (requested.includes('..') || path.isAbsolute(requested)) {
+    return res.status(400).json({ error: 'Invalid path' });
+  }
+  // resolve and ensure the resulting path stays within the avatars directory
+  const filePath = path.resolve(avatarsDir, requested);
+  if (!filePath.startsWith(avatarsDir + path.sep) && filePath !== avatarsDir) {
+    return res.status(400).json({ error: 'Invalid path' });
+  }
   if (fs.existsSync(filePath)) {
     // static middleware would have handled this, but double-check and send
     return res.sendFile(filePath);
@@ -115,89 +123,24 @@ app.get('/avatars/:file(*)', (req, res, next) => {
   return next();
 });
 
-// Comprehensive health check endpoint for diagnostics
-app.get('/api/health', async (req, res) => {
-  // Check database connection
-  let dbStatus = 'Unknown';
-  let dbDetails = {};
-  try {
-    const db = mongoose.connection.db;
-    if (db) {
-      await db.admin().ping();
-      dbStatus = 'Connected to MongoDB';
-      
-      // Get more detailed stats in development mode
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          const stats = await db.stats();
-          dbDetails = {
-            collections: stats.collections,
-            objects: stats.objects,
-            storageSize: stats.storageSize,
-            avgObjSize: stats.avgObjSize
-          };
-        } catch {
-          // Stats error handling without using the error variable
-          dbDetails = { error: 'Failed to get DB stats' };
-        }
-      }
-    } else {
-      dbStatus = 'Not connected to MongoDB';
-      logger.warn('Health check DB ping failed: mongoose.connection.db is undefined');
-    }
-  } catch (err) {
-    dbStatus = 'Not connected to MongoDB';
-    logger.warn('Health check DB ping failed:', err);
+// Basic health check endpoint
+app.get('/api/health', optionalAuth, (req, res) => {
+  const response: { status: string; environment?: string } = {
+    status: 'OK'
+  };
+
+  if (process.env.NODE_ENV !== 'production' && req.user) {
+    response.environment = process.env.NODE_ENV || 'development';
   }
-  
-  // Get socket.io stats
-  const socketStats = {
-    connections: io.engine.clientsCount,
-    rooms: Object.keys(io.sockets.adapter.rooms).length,
-    activeSockets: Array.from(io.sockets.sockets.keys()),
-    totalHandshakes: io.engine.clientsCount,
-    pingInterval: io._opts.pingInterval,
-    pingTimeout: io._opts.pingTimeout
-  };
-  
-  // Server information
-  const serverInfo = {
-    startTime: new Date(Date.now() - process.uptime() * 1000).toISOString(),
-    uptime: process.uptime(),
-    memoryUsage: process.memoryUsage(),
-    nodeVersion: process.version,
-    platform: process.platform
-  };
-  
-  // Environment variables (excluding secrets)
-  const safeEnvVars = {
-    NODE_ENV: process.env.NODE_ENV,
-    PORT: process.env.PORT,
-    FRONTEND_URL: process.env.FRONTEND_URL,
-    JWT_ISSUER: process.env.JWT_ISSUER,
-    JWT_AUDIENCE: process.env.JWT_AUDIENCE,
-    // Don't include JWT_SECRET or other sensitive values
-  };
-  
-  // Send comprehensive response
-  res.json({
-    message: 'PAPUP Backend is running!',
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    database: {
-      status: dbStatus,
-      ...dbDetails
-    },
-    environment: process.env.NODE_ENV || 'development',
-    socket: socketStats,
-    server: serverInfo,
-    env: safeEnvVars
-  });
+
+  res.json(response);
 });
 
-// Enhanced Socket test endpoint with full diagnostics
-app.get('/api/socket-test', (req, res) => {
-  res.send(`
+// Only expose the socket test endpoint in non-production environments
+if (process.env.NODE_ENV !== 'production') {
+  // Enhanced Socket test endpoint with full diagnostics
+  app.get('/api/socket-test', (req, res) => {
+    res.send(`
     <!DOCTYPE html>
     <html>
       <head>
@@ -650,8 +593,9 @@ app.get('/api/socket-test', (req, res) => {
         </div>
       </body>
     </html>
-  `);
-});
+    `);
+  });
+}
 
 // Token validation test endpoint
 app.post('/api/test-token', (req, res) => {

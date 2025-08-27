@@ -13,16 +13,6 @@ import internalRoutes from './internalRoutes';
 
 const router = Router();
 
-// Health check endpoint
-router.get('/health', (req: Request, res: Response) => {
-  res.json({
-    status: 'OK',
-    message: 'PAPUP Backend is running!',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV || 'development'
-  });
-});
-
 // API Routes
 router.use('/auth', authRoutes);
 router.use('/journal', journalRoutes);
