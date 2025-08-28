@@ -1,6 +1,6 @@
 import express from 'express';
-import dotenv from 'dotenv';
 import cors from 'cors';
+import dotenv from 'dotenv';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import winston from 'winston';
@@ -15,9 +15,21 @@ import jwt from 'jsonwebtoken';
 import { optionalAuth } from './middleware/auth';
 
 dotenv.config();
-
 const app = express();
-const PORT = process.env.PORT || 5001;
+
+// Add: disable caching for API endpoints (prevents 304/conditional GET)
+app.use('/api', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  next();
+});
+
+app.use(cors({
+  origin: process.env.FRONTEND_ORIGIN || true,
+  credentials: true,
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
+}));
 
 // Setup winston logger
 const logger = winston.createLogger({
@@ -881,6 +893,7 @@ io.on('connection', socket => {
 });
 
 // Start server with Socket.IO
+const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 5000;
 server.listen(PORT, () => {
   logger.info(`🚀 Server running on http://localhost:${PORT}`);
   logger.info(`📱 Frontend expected at: ${process.env.FRONTEND_URL || 'http://localhost:5173'}`);

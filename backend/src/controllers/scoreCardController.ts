@@ -17,159 +17,146 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import Journal from '../models/Journal';
 import UserScorecard from '../models/UserScorecard';
-import { 
-  extractSignals, 
+import {
+  extractSignals,
+  extractSignalsAI,
   applyDeltas,
   createDefaultScorecard
 } from '../services/scoreEngine';
 
 /**
  * Derive scorecard signals from journal content and upsert to database
- * This is the main function called after journal creation
  */
 export async function deriveFromJournalAndUpsert(
-  reqUserId: string, 
+  reqUserId: string,
   journalId: string
 ): Promise<void> {
   try {
-    // Validate parameters
     if (!reqUserId || !journalId) {
-      console.error('Invalid parameters for scorecard update', { reqUserId: !!reqUserId, journalId: !!journalId });
+      console.error('Invalid params for scorecard update', { reqUserId: !!reqUserId, journalId: !!journalId });
       return;
     }
 
-    // Ensure valid MongoDB ObjectIds
     if (!mongoose.Types.ObjectId.isValid(reqUserId) || !mongoose.Types.ObjectId.isValid(journalId)) {
-      console.error('Invalid ObjectIds for scorecard update', { 
-        validUserId: mongoose.Types.ObjectId.isValid(reqUserId),
-        validJournalId: mongoose.Types.ObjectId.isValid(journalId)
-      });
+      console.error('Invalid ObjectIds for scorecard update', { validUserId: mongoose.Types.ObjectId.isValid(reqUserId), validJournalId: mongoose.Types.ObjectId.isValid(journalId) });
       return;
     }
 
-    // Load the journal
     const journal = await Journal.findById(journalId);
-    
     if (!journal) {
       console.error('Journal not found for scorecard update', { journalId });
       return;
     }
 
-    // Security check: ensure the journal belongs to the requesting user
-    if (!journal.userId.equals(reqUserId)) {
-      console.error('User ID mismatch in scorecard update', { 
-        journalUserId: journal.userId.toString(), 
-        requestUserId: reqUserId 
-      });
+    // Ensure the journal belongs to the user
+    const journalUserId = journal.userId?.toString?.() ?? String(journal.userId);
+    if (journalUserId !== reqUserId) {
+      console.error('User ID mismatch in scorecard update', { journalUserId, reqUserId });
       return;
     }
 
-    // Extract signals from journal content
-    const journalText = journal.content;
-    console.log(`Extracting signals from journal (ID: ${journalId}, length: ${journalText.length})`);
-    const signals = extractSignals(journalText);
+    const journalText = journal.content || '';
+    console.log(`Extracting signals from journal (ID: ${journalId}) length=${String(journalText.length)}`);
 
-    // Find existing scorecard or create a new one
-    let userScorecard = await UserScorecard.findOne({ user_id: reqUserId });
-    
+    const useAI = process.env.USE_AI_SCORE_ENGINE === 'true';
+    let signals: Partial<Record<string, unknown>> = {};
+    if (useAI) {
+      try {
+        signals = await extractSignalsAI(journalText);
+      } catch (err) {
+        console.error('AI extractor failed, falling back to rule-based:', err);
+        signals = extractSignals(journalText);
+      }
+    } else {
+      signals = extractSignals(journalText);
+    }
+
+    // Query/create scorecard using ObjectId
+    const userObjectId = new mongoose.Types.ObjectId(reqUserId);
+    let userScorecard = await UserScorecard.findOne({ user_id: userObjectId });
+
     if (!userScorecard) {
       console.log(`Creating new scorecard for user ${reqUserId}`);
       userScorecard = new UserScorecard({
-        user_id: reqUserId,
+        user_id: userObjectId,
         scorecard: createDefaultScorecard(),
         provenance: {
           entry_count: 0,
           last_updated_at: new Date(),
-          model_version: 'rule-v1'
+          model_version: useAI ? 'ai-v1' : 'rule-v1'
         }
       });
     }
 
-    // Get the last update time for decay calculation
-    const lastUpdated = userScorecard.provenance.last_updated_at;
-    
-    // Apply signals to the scorecard
-    console.log(`Updating scorecard for user ${reqUserId} with signals`);
-    const updatedScorecard = applyDeltas(
-      userScorecard.scorecard,
-      signals,
-      lastUpdated
-    );
+    const lastUpdated = userScorecard.provenance?.last_updated_at ?? null;
 
-    // Update the scorecard
+    // Apply signals
+    const updatedScorecard = applyDeltas(userScorecard.scorecard, signals, lastUpdated);
+
     userScorecard.scorecard = updatedScorecard;
-    userScorecard.provenance.entry_count += 1;
+    userScorecard.provenance.entry_count = (userScorecard.provenance.entry_count || 0) + 1;
     userScorecard.provenance.last_updated_at = new Date();
+    userScorecard.provenance.model_version = useAI ? 'ai-v1' : 'rule-v1';
 
-    // Save the updated scorecard
     await userScorecard.save();
-    
-    console.log(`Scorecard successfully updated for user ${reqUserId} (entry #${userScorecard.provenance.entry_count})`);
-
+    console.info(`Scorecard updated for user ${reqUserId} entry=${userScorecard.provenance.entry_count}`);
   } catch (error) {
     console.error('Error updating scorecard:', error);
-    // Don't throw - this is fire-and-forget
+    // fire-and-forget: no throw
   }
 }
 
 /**
  * Admin-only endpoint to manually recompute a scorecard
- * This is for testing/development only
  */
 export const recomputeScorecard = async (req: Request, res: Response): Promise<Response | void> => {
   try {
-    // Check if user is authenticated
     const adminId = req.user?._id || req.user?.id;
-    if (!adminId) {
-      return res.status(401).json({ success: false, message: 'Unauthorized' });
-    }
+    if (!adminId) return res.status(401).json({ success: false, message: 'Unauthorized' });
 
-    // Check if user is admin (implement your admin check here)
-    const isAdmin = await isAdminUser(adminId.toString());
-    if (!isAdmin) {
-      return res.status(403).json({ success: false, message: 'Forbidden: Admin access required' });
-    }
+    const isAdmin = await isAdminUser(String(adminId));
+    if (!isAdmin) return res.status(403).json({ success: false, message: 'Forbidden' });
 
-    // Get user ID and journal ID from request
     const { userId, journalId } = req.body;
-    
-    if (!userId || !journalId) {
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Both userId and journalId are required' 
-      });
-    }
+    if (!userId || !journalId) return res.status(400).json({ success: false, message: 'userId and journalId required' });
 
-    // Call the same function used in the normal flow
     await deriveFromJournalAndUpsert(userId, journalId);
-
-    return res.json({ 
-      success: true, 
-      message: 'Scorecard recomputation triggered' 
-    });
-
+    return res.json({ success: true, message: 'Scorecard recomputation triggered' });
   } catch (error) {
-    console.error('Error in recompute scorecard endpoint:', error);
-    return res.status(500).json({ 
-      success: false, 
-      message: 'Server error during scorecard recomputation' 
-    });
+    console.error('recomputeScorecard error:', error);
+    return res.status(500).json({ success: false, message: 'Server error during recompute' });
   }
 };
 
 /**
- * Helper function to check if a user has admin privileges
- * Replace with your actual admin check logic
+ * Retrieve scorecard for authenticated user
  */
-async function isAdminUser(userId: string): Promise<boolean> {
-  // This is a placeholder - implement your actual admin check here
-  // Example: check a role field in user document, or an admin list
+interface AuthenticatedUser {
+  _id?: string;
+  id?: string;
+}
+export const getScorecard = async (req: Request, res: Response) => {
   try {
-    // Example implementation (replace with your own logic)
+    const userId = (req.user as AuthenticatedUser)?._id || (req.user as AuthenticatedUser)?.id;
+    if (!userId) return res.status(401).json({ success: false, message: 'Unauthorized' });
+
+    const userObjectId = new mongoose.Types.ObjectId(userId);
+    const userScorecard = await UserScorecard.findOne({ user_id: userObjectId }).select('scorecard provenance updatedAt createdAt');
+    if (!userScorecard) return res.status(404).json({ success: false, message: 'Scorecard not found' });
+
+    return res.json({ success: true, data: { scorecard: userScorecard.scorecard, provenance: userScorecard.provenance, createdAt: userScorecard.createdAt, updatedAt: userScorecard.updatedAt } });
+  } catch (error) {
+    console.error('getScorecard error:', error);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
+async function isAdminUser(userId: string): Promise<boolean> {
+  try {
     const adminUsers = process.env.ADMIN_USERS?.split(',') || [];
     return adminUsers.includes(userId);
   } catch (error) {
-    console.error('Admin check error:', error);
+    console.error('isAdminUser error:', error);
     return false;
   }
 }

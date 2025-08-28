@@ -49,7 +49,8 @@ export enum HealthOrientation {
   REACTIVE = 'reactive',
   MINDFUL = 'mindful',
   PROACTIVE = 'proactive',
-  OPTIMIZING = 'optimizing'
+  OPTIMIZING = 'optimizing',
+  INDIFFERENT = "indifferent"
 }
 
 export enum SocialLife {
@@ -112,6 +113,7 @@ export enum HumorStyle {
 }
 
 export enum Expression {
+  DIRECT = 'direct',         // <-- added
   RESERVED = 'reserved',
   SELECTIVE = 'selective',
   BALANCED = 'balanced',
@@ -170,10 +172,15 @@ export interface IScorecard {
   communication_style: ICommunicationStyle;
 }
 
+/**
+ * IUserScorecard Document - includes mongoose timestamps (createdAt, updatedAt)
+ */
 export interface IUserScorecard extends Document {
   user_id: mongoose.Types.ObjectId;
   scorecard: IScorecard;
   provenance: IProvenance;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 // Schema definitions
@@ -371,6 +378,7 @@ const ScorecardSchema = new Schema<IScorecard>({
   }
 });
 
+// Enable timestamps to provide createdAt and updatedAt
 const UserScorecardSchema = new Schema<IUserScorecard>({
   user_id: {
     type: mongoose.Schema.Types.ObjectId,
@@ -394,7 +402,7 @@ const UserScorecardSchema = new Schema<IUserScorecard>({
 });
 
 // Make sure we don't try to recreate the model if it already exists
-const UserScorecard: Model<IUserScorecard> = mongoose.models.UserScorecard as Model<IUserScorecard> || 
+const UserScorecard: Model<IUserScorecard> = (mongoose.models.UserScorecard as Model<IUserScorecard>) ||
   mongoose.model<IUserScorecard>('UserScorecard', UserScorecardSchema);
 
 export default UserScorecard;

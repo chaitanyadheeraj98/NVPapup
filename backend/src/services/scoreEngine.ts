@@ -20,6 +20,10 @@ import {
   HumorStyle,
   Expression
 } from '../models/UserScorecard';
+import axios from 'axios';
+
+const GEMINI_API_URL =
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
 
 // Constants
 const DEFAULT_SCORE = 50;
@@ -105,14 +109,12 @@ export function progressEnum<T extends string>(
 }
 
 /**
- * Extract signals from text using deterministic rules
+ * Extract signals from text using deterministic rules (fallback)
  * Returns partial delta with trait changes
  */
 export function extractSignals(text: string): Partial<Delta> {
-  // Normalize text for matching
-  const normalizedText = text.toLowerCase();
-  
-  // Initialize delta object
+  const normalizedText = (text || '').toLowerCase();
+
   const delta: Delta = {
     personality: {} as Partial<IPersonality>,
     relationship_orientation: {} as Partial<IRelationshipOrientation>,
@@ -121,9 +123,7 @@ export function extractSignals(text: string): Partial<Delta> {
     communication_style: {} as Partial<ICommunicationStyle>
   };
 
-  // Map of keywords to trait delta adjustments
   const keywordTraitMap: Array<[RegExp, Delta]> = [
-    // Personality traits
     [/\b(plan|schedule|routine|consistent|discipline|task|organize|responsible|punctual)\b/g, {
       personality: { conscientiousness: 1.0 }
     }],
@@ -140,8 +140,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(worry|anxious|stress|fear|nervous|overwhelmed|tension|pressure)\b/g, {
       personality: { emotional_stability: -0.7 }
     }],
-    
-    // Family orientation
     [/\b(family|home|kids|children|parents|partner|marriage|wedding)\b/g, {
       values: { family_orientation: FamilyOrientation.WANTS_FAMILY },
       relationship_orientation: { commitment_preference: CommitmentPreference.LONG_TERM }
@@ -149,8 +147,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(baby|parent|child|raising|nurture|future generations)\b/g, {
       values: { family_orientation: FamilyOrientation.FAMILY_FOCUSED }
     }],
-    
-    // Work life balance
     [/\b(work|career|job|ambition|professional|success|achievement|promotion|business)\b/g, {
       lifestyle: { work_life_balance: WorkLifeBalance.WORK_LEANING },
       values: { life_goals: [LifeGoals.CAREER, LifeGoals.FINANCIAL] }
@@ -158,16 +154,12 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(overwork|burnout|workaholic|deadline)\b/g, {
       lifestyle: { work_life_balance: WorkLifeBalance.WORK_FOCUSED }
     }],
-    
-    // Health orientation
     [/\b(exercise|gym|workout|fitness|health|nutrition|diet|run|activity|wellness)\b/g, {
       lifestyle: { 
         health_orientation: HealthOrientation.PROACTIVE,
         activity_level: ActivityLevel.ACTIVE
       }
     }],
-    
-    // Communication style
     [/\b(listen|understand|empathy|compassion|perspective|feelings)\b/g, {
       communication_style: { empathy: 0.8 }
     }],
@@ -180,8 +172,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(avoid|ignore|sidestep|walk away)\b/g, {
       communication_style: { conflict_style: ConflictStyle.AVOIDING }
     }],
-    
-    // Humor
     [/\b(joke|laugh|funny|humor|comedy)\b/g, {
       communication_style: { humor_style: HumorStyle.WITTY }
     }],
@@ -191,8 +181,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(silly|goofy|playful|childish)\b/g, {
       communication_style: { humor_style: HumorStyle.SILLY }
     }],
-    
-    // Relationship style
     [/\b(commitment|long term|future together|building together)\b/g, {
       relationship_orientation: { commitment_preference: CommitmentPreference.LONG_TERM }
     }],
@@ -202,8 +190,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(marriage|wedding|spouse|married|lifetime)\b/g, {
       relationship_orientation: { commitment_preference: CommitmentPreference.MARRIAGE }
     }],
-    
-    // Love languages
     [/\b(compliment|praise|encouragement|words)\b/g, {
       relationship_orientation: { love_language: [LoveLanguage.WORDS] }
     }],
@@ -219,8 +205,6 @@ export function extractSignals(text: string): Partial<Delta> {
     [/\b(touch|physical|hug|cuddle|intimate)\b/g, {
       relationship_orientation: { love_language: [LoveLanguage.TOUCH] }
     }],
-    
-    // Political/cultural values
     [/\b(tradition|traditional|conservative|values|heritage)\b/g, {
       values: { 
         cultural_views: CulturalViews.CONVENTIONAL, 
@@ -240,106 +224,78 @@ export function extractSignals(text: string): Partial<Delta> {
     }]
   ];
 
-  // Apply all keyword checks to find signals
   for (const [pattern, changes] of keywordTraitMap) {
-    // Count matches for the pattern
     const matches = (normalizedText.match(pattern) || []).length;
-    if (matches > 0) {
-      // Apply numeric changes proportional to match count, but with diminishing returns
-      const intensityFactor = Math.min(1.0, 0.5 + (matches * 0.1));
-      
-      // Personality traits (numeric)
-      if (changes.personality) {
-        for (const [trait, value] of Object.entries(changes.personality)) {
-          if (typeof value === 'number') {
-            delta.personality![trait as keyof IPersonality] = 
-              (delta.personality![trait as keyof IPersonality] || 0) + value * intensityFactor;
-          }
+    if (matches <= 0) continue;
+    const intensityFactor = Math.min(1.0, 0.5 + (matches * 0.1));
+
+    if (changes.personality) {
+      for (const [trait, value] of Object.entries(changes.personality)) {
+        if (typeof value === 'number') {
+          delta.personality![trait as keyof IPersonality] =
+            (delta.personality![trait as keyof IPersonality] || 0) + value * intensityFactor;
         }
       }
-      
-      // Communication style (mixed)
-      if (changes.communication_style) {
-        for (const [trait, value] of Object.entries(changes.communication_style)) {
-          if (typeof value === 'number') {
-            if (!delta.communication_style) delta.communication_style = {} as Partial<ICommunicationStyle>;
-            
-            // Handle numeric properties specifically - only empathy is a numeric property
-            if (trait === 'empathy') {
-              const prevValue = typeof delta.communication_style.empathy === 'number'
-                ? delta.communication_style.empathy
-                : 0;
-              delta.communication_style.empathy = prevValue + value * intensityFactor;
-            }
-          } else if (value !== undefined) {
-            if (trait === 'conflict_style') {
-              delta.communication_style!.conflict_style = value as ConflictStyle;
-            } else if (trait === 'humor_style') {
-              delta.communication_style!.humor_style = value as HumorStyle;
-            } else if (trait === 'expression') {
-              delta.communication_style!.expression = value as Expression;
-            } else {
-              // Fallback for any other properties
-              (delta.communication_style as Record<string, unknown>)[trait] = value;
-            }
-          }
+    }
+
+    if (changes.communication_style) {
+      if (!delta.communication_style) delta.communication_style = {};
+      for (const [trait, value] of Object.entries(changes.communication_style)) {
+        if (typeof value === 'number') {
+          const prev = typeof delta.communication_style.empathy === 'number' ? delta.communication_style.empathy : 0;
+          delta.communication_style.empathy = prev + (value as number) * intensityFactor;
+        } else if (value !== undefined) {
+          (delta.communication_style as Record<string, unknown>)[trait] = value;
         }
       }
-      
-      // Relationship orientation (mixed)
-      if (changes.relationship_orientation) {
-        for (const [trait, value] of Object.entries(changes.relationship_orientation)) {
-          if (trait === 'love_language' && Array.isArray(value)) {
-            delta.relationship_orientation!.love_language = [
-              ...(delta.relationship_orientation!.love_language || []),
-              ...value
-            ];
-          } else if (typeof value === 'number' && typeof (delta.relationship_orientation as Partial<IRelationshipOrientation>)[trait as keyof IRelationshipOrientation] === 'number') {
-            (delta.relationship_orientation as Record<string, number>)[trait] = 
-              ((delta.relationship_orientation as Record<string, number>)[trait] || 0) + value * intensityFactor;
-          } else if (value !== undefined) {
-            (delta.relationship_orientation as Record<keyof IRelationshipOrientation, unknown>)[trait as keyof IRelationshipOrientation] = value;
-          }
+    }
+
+    if (changes.relationship_orientation) {
+      if (!delta.relationship_orientation) delta.relationship_orientation = {};
+      for (const [trait, value] of Object.entries(changes.relationship_orientation)) {
+        if (trait === 'love_language' && Array.isArray(value)) {
+          delta.relationship_orientation!.love_language = [
+            ...(delta.relationship_orientation!.love_language || []),
+            ...value
+          ];
+        } else if (typeof value === 'number') {
+          (delta.relationship_orientation as Record<string, number>)[trait] = 
+            ((delta.relationship_orientation as Record<string, number>)[trait] || 0) + (value as number) * intensityFactor;
+        } else if (value !== undefined) {
+          (delta.relationship_orientation as Record<string, unknown>)[trait] = value;
         }
       }
-      
-      // Lifestyle (categorical)
-      if (changes.lifestyle) {
-        for (const [trait, value] of Object.entries(changes.lifestyle)) {
-          if (value !== undefined) {
-            if (!delta.lifestyle) delta.lifestyle = {};
-            (delta.lifestyle as Record<keyof ILifestyle, unknown>)[trait as keyof ILifestyle] = value;
-          }
-        }
+    }
+
+    if (changes.lifestyle) {
+      if (!delta.lifestyle) delta.lifestyle = {};
+      for (const [trait, value] of Object.entries(changes.lifestyle)) {
+        if (value !== undefined) (delta.lifestyle as Record<string, unknown>)[trait] = value;
       }
-      
-      // Values (mixed)
-      if (changes.values) {
-        for (const [trait, value] of Object.entries(changes.values)) {
-          if (trait === 'life_goals' && Array.isArray(value)) {
-            delta.values!.life_goals = [
-              ...(delta.values!.life_goals || []),
-              ...value
-            ];
-          } else if (value !== undefined) {
-            (delta.values as Record<keyof IValues, unknown>)[trait as keyof IValues] = value;
-          }
+    }
+
+    if (changes.values) {
+      if (!delta.values) delta.values = {};
+      for (const [trait, value] of Object.entries(changes.values)) {
+        if (trait === 'life_goals' && Array.isArray(value)) {
+          delta.values!.life_goals = [
+            ...(delta.values!.life_goals || []),
+            ...value
+          ];
+        } else if (value !== undefined) {
+          (delta.values as Record<string, unknown>)[trait] = value;
         }
       }
     }
   }
 
-  // Remove empty sections and deduplicate arrays
   if (delta.relationship_orientation?.love_language) {
-    delta.relationship_orientation.love_language = 
-      Array.from(new Set(delta.relationship_orientation.love_language));
+    delta.relationship_orientation.love_language = Array.from(new Set(delta.relationship_orientation.love_language));
   }
-  
   if (delta.values?.life_goals) {
     delta.values.life_goals = Array.from(new Set(delta.values.life_goals));
   }
-  
-  // Clean up empty objects in the delta
+
   for (const section of Object.keys(delta) as Array<keyof Delta>) {
     if (delta[section] && Object.keys(delta[section]!).length === 0) {
       delete delta[section];
@@ -359,92 +315,52 @@ export function applyDeltas(
   options: ScoreOptions = {}
 ): IScorecard {
   const maxDelta = options.maxDelta || DEFAULT_MAX_DELTA;
-  
-  // Deep clone the scorecard to avoid mutations
   const newScorecard: IScorecard = JSON.parse(JSON.stringify(oldScorecard));
-  
-  // Apply personality deltas (numeric)
+
   if (deltas.personality) {
     for (const trait of Object.keys(deltas.personality) as Array<keyof IPersonality>) {
-      // Start with current value or default
       const currentValue = typeof oldScorecard.personality[trait] === 'number'
         ? oldScorecard.personality[trait]
         : DEFAULT_SCORE;
-      
-      // Apply decay based on time since last update
       const decayedValue = applyDecay(currentValue, lastUpdated, options);
-      
-      // Get delta value and clamp it
-      const delta = deltas.personality[trait] || 0;
-      const clampedDelta = clampDelta(delta, maxDelta);
-      
-      // Apply clamped delta and bound to valid range
+      const deltaVal = deltas.personality[trait] || 0;
+      const clampedDelta = clampDelta(deltaVal, maxDelta);
       newScorecard.personality[trait] = boundValue(decayedValue + clampedDelta);
     }
   }
-  
-  // Apply relationship orientation deltas
+
   if (deltas.relationship_orientation) {
-    // Handle numeric traits
     if (typeof deltas.relationship_orientation.romantic_risk_tolerance === 'number') {
       const currentValue = typeof oldScorecard.relationship_orientation.romantic_risk_tolerance === 'number'
         ? oldScorecard.relationship_orientation.romantic_risk_tolerance
         : DEFAULT_SCORE;
-      
       const decayedValue = applyDecay(currentValue, lastUpdated, options);
-      const delta = deltas.relationship_orientation.romantic_risk_tolerance;
-      const clampedDelta = clampDelta(delta, maxDelta);
-      
-      newScorecard.relationship_orientation.romantic_risk_tolerance = 
-        boundValue(decayedValue + clampedDelta);
+      const deltaVal = deltas.relationship_orientation.romantic_risk_tolerance!;
+      const clampedDelta = clampDelta(deltaVal, maxDelta);
+      newScorecard.relationship_orientation.romantic_risk_tolerance = boundValue(decayedValue + clampedDelta);
     }
-    
-    // Handle categorical traits
+
     if (deltas.relationship_orientation.commitment_preference) {
-      newScorecard.relationship_orientation.commitment_preference = 
-        deltas.relationship_orientation.commitment_preference;
+      newScorecard.relationship_orientation.commitment_preference = deltas.relationship_orientation.commitment_preference as CommitmentPreference;
     }
-    
     if (deltas.relationship_orientation.attachment_style) {
-      newScorecard.relationship_orientation.attachment_style = 
-        deltas.relationship_orientation.attachment_style;
+      newScorecard.relationship_orientation.attachment_style = deltas.relationship_orientation.attachment_style as AttachmentStyle;
     }
-    
-    // Handle array traits (love languages)
     if (deltas.relationship_orientation.love_language?.length) {
       const existingLanguages = new Set(newScorecard.relationship_orientation.love_language || []);
-      
-      // Add new love languages to existing set
-      for (const language of deltas.relationship_orientation.love_language) {
-        existingLanguages.add(language);
-      }
-      
-      // Limit to top 3 love languages
-      newScorecard.relationship_orientation.love_language = 
-        Array.from(existingLanguages).slice(0, 3) as LoveLanguage[];
+      for (const language of deltas.relationship_orientation.love_language) existingLanguages.add(language);
+      newScorecard.relationship_orientation.love_language = Array.from(existingLanguages).slice(0, 3) as LoveLanguage[];
     }
   }
-  
-  // Apply lifestyle deltas (categorical)
+
   if (deltas.lifestyle) {
-    // Handle each lifestyle property individually with proper type checking
-    if (deltas.lifestyle.activity_level !== undefined) {
-      newScorecard.lifestyle.activity_level = deltas.lifestyle.activity_level;
-    }
-    if (deltas.lifestyle.work_life_balance !== undefined) {
-      newScorecard.lifestyle.work_life_balance = deltas.lifestyle.work_life_balance;
-    }
-    if (deltas.lifestyle.health_orientation !== undefined) {
-      newScorecard.lifestyle.health_orientation = deltas.lifestyle.health_orientation;
-    }
-    if (deltas.lifestyle.social_life !== undefined) {
-      newScorecard.lifestyle.social_life = deltas.lifestyle.social_life;
-    }
+    if (deltas.lifestyle.activity_level !== undefined) newScorecard.lifestyle.activity_level = deltas.lifestyle.activity_level as ActivityLevel;
+    if (deltas.lifestyle.work_life_balance !== undefined) newScorecard.lifestyle.work_life_balance = deltas.lifestyle.work_life_balance as WorkLifeBalance;
+    if (deltas.lifestyle.health_orientation !== undefined) newScorecard.lifestyle.health_orientation = deltas.lifestyle.health_orientation as HealthOrientation;
+    if (deltas.lifestyle.social_life !== undefined) newScorecard.lifestyle.social_life = deltas.lifestyle.social_life as SocialLife;
   }
-  
-  // Apply values deltas
+
   if (deltas.values) {
-    // Handle categorical traits
     for (const trait of ['family_orientation', 'cultural_views', 'political_values'] as const) {
       if (deltas.values[trait]) {
         if (trait === 'family_orientation') {
@@ -456,64 +372,43 @@ export function applyDeltas(
         }
       }
     }
-    
-    // Handle family orientation progression
+
     if (deltas.values.family_orientation) {
       const familyValues = Object.values(FamilyOrientation);
       const currentIdx = familyValues.indexOf(oldScorecard.values.family_orientation);
       const deltaIdx = familyValues.indexOf(deltas.values.family_orientation as FamilyOrientation);
-      
-      // Only allow progression by at most one step at a time
-      if (deltaIdx > currentIdx) {
+      if (deltaIdx > currentIdx && currentIdx < familyValues.length - 1) {
         newScorecard.values.family_orientation = familyValues[currentIdx + 1] as FamilyOrientation;
       }
     }
-    
-    // Handle array traits (life goals)
+
     if (deltas.values.life_goals?.length) {
       const existingGoals = new Set(newScorecard.values.life_goals || []);
-      
-      // Add new goals to existing set
-      for (const goal of deltas.values.life_goals) {
-        existingGoals.add(goal);
-      }
-      
-      // Limit to top 4 life goals
-      newScorecard.values.life_goals = 
-        Array.from(existingGoals).slice(0, 4) as LifeGoals[];
+      for (const goal of deltas.values.life_goals) existingGoals.add(goal);
+      newScorecard.values.life_goals = Array.from(existingGoals).slice(0, 4) as LifeGoals[];
     }
   }
-  
-  // Apply communication style deltas
+
   if (deltas.communication_style) {
-    // Handle numeric traits (empathy)
     if (typeof deltas.communication_style.empathy === 'number') {
       const currentValue = typeof oldScorecard.communication_style.empathy === 'number'
         ? oldScorecard.communication_style.empathy
         : DEFAULT_SCORE;
-      
       const decayedValue = applyDecay(currentValue, lastUpdated, options);
-      const delta = deltas.communication_style.empathy;
-      const clampedDelta = clampDelta(delta, maxDelta);
-      
-      newScorecard.communication_style.empathy = 
-        boundValue(decayedValue + clampedDelta);
+      const deltaVal = deltas.communication_style.empathy!;
+      const clampedDelta = clampDelta(deltaVal, maxDelta);
+      newScorecard.communication_style.empathy = boundValue(decayedValue + clampedDelta);
     }
-    
-    // Handle categorical traits
+
     for (const trait of ['conflict_style', 'humor_style', 'expression'] as const) {
       if (deltas.communication_style[trait]) {
-        if (trait === 'conflict_style') {
-          newScorecard.communication_style.conflict_style = deltas.communication_style.conflict_style as ConflictStyle;
-        } else if (trait === 'humor_style') {
-          newScorecard.communication_style.humor_style = deltas.communication_style.humor_style as HumorStyle;
-        } else if (trait === 'expression') {
-          newScorecard.communication_style.expression = deltas.communication_style.expression as Expression;
-        }
+        if (trait === 'conflict_style') newScorecard.communication_style.conflict_style = deltas.communication_style.conflict_style as ConflictStyle;
+        if (trait === 'humor_style') newScorecard.communication_style.humor_style = deltas.communication_style.humor_style as HumorStyle;
+        if (trait === 'expression') newScorecard.communication_style.expression = deltas.communication_style.expression as Expression;
       }
     }
   }
-  
+
   return newScorecard;
 }
 
@@ -554,4 +449,259 @@ export function createDefaultScorecard(): IScorecard {
       empathy: DEFAULT_SCORE
     }
   };
+}
+
+/**
+ * Use Gemini (Generative Language API) to analyze the full journal text
+ * and return a Partial<Delta>. Falls back to rule-based extractSignals on error.
+ *
+ * Note: set process.env.GOOGLE_API_KEY to a valid API key (or update auth header logic).
+ */
+export async function extractSignalsAI(text: string): Promise<Partial<Delta>> {
+  if (!text || !text.trim()) return {};
+
+  const prompt = `
+You are a deterministic extractor. Read the user's journal entry and output a JSON object (only the JSON)
+that describes trait "deltas" to apply to a user's scorecard. The JSON must follow this shape (fields optional):
+
+{
+  "personality": {
+    "openness": <number between -3.0 and 3.0>,
+    "extraversion": <number>,
+    "agreeableness": <number>,
+    "conscientiousness": <number>,
+    "emotional_stability": <number>
+  },
+  "communication_style": {
+    "empathy": <number between -3.0 and 3.0>,
+    "conflict_style": "<one-of: COMPETING, COMPROMISING, AVOIDING, ...>",
+    "humor_style": "<one-of: WITTY, SARCASTIC, SILLY>",
+    "expression": "<one-of: DIRECT, BALANCED, RESERVED>"
+  },
+  "relationship_orientation": {
+    "commitment_preference": "<one-of: CASUAL, DATING, LONG_TERM, MARRIAGE>",
+    "attachment_style": "<one-of: SECURE, ANXIOUS, AVOIDANT>",
+    "love_language": ["WORDS","TIME","ACTS","GIFTS","TOUCH"],
+    "romantic_risk_tolerance": <number between -3.0 and 3.0>
+  },
+  "lifestyle": {
+    "activity_level": "<one-of: SEDENTARY, MODERATE, ACTIVE>",
+    "work_life_balance": "<one-of: WORK_FOCUSED, WORK_LEANING, BALANCED>",
+    "health_orientation": "<one-of: MINDFUL, PROACTIVE, INDIFFERENT>",
+    "social_life": "<one-of: SOLITARY, BALANCED, SOCIAL>"
+  },
+  "values": {
+    "family_orientation": "<one-of: OPEN, WANTS_FAMILY, FAMILY_FOCUSED>",
+    "cultural_views": "<one-of: CONVENTIONAL, PROGRESSIVE, BALANCED>",
+    "political_values": "<one-of: CENTRIST, MODERATE_LIBERAL, MODERATE_CONSERVATIVE>",
+    "life_goals": ["CAREER","TRAVEL","FINANCIAL","RELATIONSHIP","HEALTH"]
+  }
+}
+
+Rules:
+- Output ONLY a single valid JSON object (no commentary).
+- Use small numeric deltas (typical range -2.0 .. +2.0). Prefer decimals.
+- If you cannot infer a field, omit it.
+Journal entry:
+"""${text.replace(/```/g, '')}"""
+`;
+
+  try {
+    const apiKey = process.env.GOOGLE_API_KEY;
+
+    // Only send API key as query param; do NOT send it as Bearer token.
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const url = apiKey ? `${GEMINI_API_URL}?key=${encodeURIComponent(apiKey)}` : GEMINI_API_URL;
+
+    const body = {
+      prompt: { text: prompt },
+      temperature: 0.2,
+      maxOutputTokens: 800,
+      candidateCount: 1
+    };
+
+    const resp = await axios.post(url, body, { headers, timeout: 20_000 });
+
+    let content: string | undefined;
+    if (resp.data?.candidates?.[0]?.content) content = resp.data.candidates[0].content;
+    else if (resp.data?.output?.[0]?.content) content = resp.data.output[0].content;
+    else if (resp.data?.candidates?.[0]?.message?.content) content = resp.data.candidates[0].message.content;
+    else if (typeof resp.data === 'string') content = resp.data;
+    else content = JSON.stringify(resp.data);
+
+    if (!content) throw new Error('No content from model');
+
+    const jsonMatch = content.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) throw new Error('No JSON found in model output');
+
+    const parsed = JSON.parse(jsonMatch[0]);
+    const delta: Partial<Delta> = {};
+
+    if (parsed.personality && typeof parsed.personality === 'object') {
+      delta.personality = {};
+      for (const k of ['openness','extraversion','agreeableness','conscientiousness','emotional_stability']) {
+        if (parsed.personality[k] !== undefined && !Number.isNaN(Number(parsed.personality[k]))) {
+          delta.personality[k as keyof IPersonality] = Number(parsed.personality[k]);
+        }
+      }
+    }
+
+        // Enum mapping object for string normalization
+        const MAPS = {
+          conflict_style: {
+            COMPETING: ConflictStyle.COMPETING,
+            COMPROMISING: ConflictStyle.COMPROMISING,
+            AVOIDING: ConflictStyle.AVOIDING,
+            // Add other possible values as needed
+          },
+          humor_style: {
+            WITTY: HumorStyle.WITTY,
+            SARCASTIC: HumorStyle.SARCASTIC,
+            SILLY: HumorStyle.SILLY,
+            // Add other possible values as needed
+          },
+          expression: {
+            DIRECT: Expression.DIRECT,
+            BALANCED: Expression.BALANCED,
+            RESERVED: Expression.RESERVED,
+            // Add other possible values as needed
+          },
+          commitment_preference: {
+            CASUAL: CommitmentPreference.CASUAL,
+            DATING: CommitmentPreference.DATING,
+            LONG_TERM: CommitmentPreference.LONG_TERM,
+            MARRIAGE: CommitmentPreference.MARRIAGE,
+          },
+          attachment_style: {
+            SECURE: AttachmentStyle.SECURE,
+            ANXIOUS: AttachmentStyle.ANXIOUS,
+            AVOIDANT: AttachmentStyle.AVOIDANT,
+          },
+          love_language: {
+            WORDS: LoveLanguage.WORDS,
+            TIME: LoveLanguage.TIME,
+            ACTS: LoveLanguage.ACTS,
+            GIFTS: LoveLanguage.GIFTS,
+            TOUCH: LoveLanguage.TOUCH,
+          },
+          activity_level: {
+            SEDENTARY: ActivityLevel.SEDENTARY,
+            MODERATE: ActivityLevel.MODERATE,
+            ACTIVE: ActivityLevel.ACTIVE,
+          },
+          work_life_balance: {
+            WORK_FOCUSED: WorkLifeBalance.WORK_FOCUSED,
+            WORK_LEANING: WorkLifeBalance.WORK_LEANING,
+            BALANCED: WorkLifeBalance.BALANCED,
+          },
+          health_orientation: {
+            MINDFUL: HealthOrientation.MINDFUL,
+            PROACTIVE: HealthOrientation.PROACTIVE,
+            INDIFFERENT: HealthOrientation.INDIFFERENT,
+          },
+          social_life: {
+            SOLITARY: SocialLife.SOLITARY,
+            BALANCED: SocialLife.BALANCED,
+            SOCIAL: SocialLife.SOCIAL,
+          },
+          family_orientation: {
+            OPEN: FamilyOrientation.OPEN,
+            WANTS_FAMILY: FamilyOrientation.WANTS_FAMILY,
+            FAMILY_FOCUSED: FamilyOrientation.FAMILY_FOCUSED,
+          },
+          cultural_views: {
+            CONVENTIONAL: CulturalViews.CONVENTIONAL,
+            PROGRESSIVE: CulturalViews.PROGRESSIVE,
+            BALANCED: CulturalViews.BALANCED,
+          },
+          political_values: {
+            CENTRIST: PoliticalValues.CENTRIST,
+            MODERATE_LIBERAL: PoliticalValues.MODERATE_LIBERAL,
+            MODERATE_CONSERVATIVE: PoliticalValues.MODERATE_CONSERVATIVE,
+          }
+        };
+
+        if (parsed.communication_style && typeof parsed.communication_style === 'object') {
+          delta.communication_style = {};
+          if (parsed.communication_style.empathy !== undefined) delta.communication_style.empathy = Number(parsed.communication_style.empathy);
+    
+          // normalize categorical outputs to our enum strings
+          if (parsed.communication_style.conflict_style) {
+            const mapped = toEnum(parsed.communication_style.conflict_style, MAPS.conflict_style);
+            if (mapped) delta.communication_style.conflict_style = mapped as ConflictStyle;
+          }
+          if (parsed.communication_style.humor_style) {
+            const mapped = toEnum(parsed.communication_style.humor_style, MAPS.humor_style);
+            if (mapped) delta.communication_style.humor_style = mapped as HumorStyle;
+          }
+          if (parsed.communication_style.expression) {
+            const mapped = toEnum(parsed.communication_style.expression, MAPS.expression);
+            if (mapped) delta.communication_style.expression = mapped as Expression;
+          }
+        }
+    
+    /**
+     * Helper to map a value to a valid enum value using a mapping object.
+     */
+    function toEnum<T>(value: unknown, map: Record<string, T>): T | undefined {
+      if (!value) return undefined;
+      const key = String(value).toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+      return map[key] || map[value as string] || undefined;
+    }
+
+    if (parsed.relationship_orientation && typeof parsed.relationship_orientation === 'object') {
+      delta.relationship_orientation = {};
+
+      const cp = toEnum(parsed.relationship_orientation.commitment_preference, MAPS.commitment_preference);
+      if (cp) delta.relationship_orientation.commitment_preference = cp as CommitmentPreference;
+
+      const as = toEnum(parsed.relationship_orientation.attachment_style, MAPS.attachment_style);
+      if (as) delta.relationship_orientation.attachment_style = as as AttachmentStyle;
+
+      if (Array.isArray(parsed.relationship_orientation.love_language)) {
+        const langs = parsed.relationship_orientation.love_language
+          .map((v: unknown) => toEnum(v, MAPS.love_language))
+          .filter(Boolean) as LoveLanguage[];
+        if (langs.length) delta.relationship_orientation.love_language = Array.from(new Set(langs));
+      }
+
+      if (parsed.relationship_orientation.romantic_risk_tolerance !== undefined) {
+        delta.relationship_orientation.romantic_risk_tolerance = Number(parsed.relationship_orientation.romantic_risk_tolerance);
+      }
+    }
+
+    if (parsed.lifestyle && typeof parsed.lifestyle === 'object') {
+      delta.lifestyle = {};
+      const al = toEnum(parsed.lifestyle.activity_level, MAPS.activity_level);
+      if (al) (delta.lifestyle as Partial<ILifestyle>).activity_level = al as ActivityLevel;
+      const wlb = toEnum(parsed.lifestyle.work_life_balance, MAPS.work_life_balance);
+      if (wlb) (delta.lifestyle as Partial<ILifestyle>).work_life_balance = wlb as WorkLifeBalance;
+      const ho = toEnum(parsed.lifestyle.health_orientation, MAPS.health_orientation);
+      if (ho) (delta.lifestyle as Partial<ILifestyle>).health_orientation = ho as HealthOrientation;
+      const sl = toEnum(parsed.lifestyle.social_life, MAPS.social_life);
+      if (sl) (delta.lifestyle as Partial<ILifestyle>).social_life = sl as SocialLife;
+    }
+
+    if (parsed.values && typeof parsed.values === 'object') {
+      delta.values = {};
+      const fo = toEnum(parsed.values.family_orientation, MAPS.family_orientation);
+      if (fo) (delta.values as Partial<IValues>).family_orientation = fo as FamilyOrientation;
+      const cv = toEnum(parsed.values.cultural_views, MAPS.cultural_views);
+      if (cv) (delta.values as Partial<IValues>).cultural_views = cv as CulturalViews;
+      const pv = toEnum(parsed.values.political_values, MAPS.political_values);
+      if (pv) (delta.values as Partial<IValues>).political_values = pv as PoliticalValues;
+
+      if (Array.isArray(parsed.values.life_goals)) {
+        const goals = parsed.values.life_goals
+          .map((v: unknown) => String(v).trim().toLowerCase().replace(/[^a-z0-9]+/g, '_'))
+          .filter(Boolean);
+        if (goals.length) (delta.values as Partial<IValues>).life_goals = Array.from(new Set(goals)) as LifeGoals[];
+      }
+    }
+
+    return delta;
+  } catch (err) {
+    console.error('extractSignalsAI failed, falling back to rule-based:', (err instanceof Error) ? err.message : err);
+    return extractSignals(text);
+  }
 }

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getUserProfile, updateUserProfile } from '../controllers/userController';
 import { deleteUserAccount } from '../controllers/deleteUserController';
+import { getScorecard } from '../controllers/scoreCardController';
 import { authenticateToken } from '../middleware/auth';
 import User from '../models/User';
 
@@ -15,6 +16,8 @@ router.get('/profile', authenticateToken, getUserProfile);
 router.delete('/profile', authenticateToken, deleteUserAccount);
 
 router.put('/profile', authenticateToken, updateUserProfile);
+
+router.get('/scorecard', authenticateToken, getScorecard);
 
 // Get match progress for the authenticated user
 interface AuthenticatedUser {
