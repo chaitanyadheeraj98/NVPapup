@@ -25,12 +25,6 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-app.use(cors({
-  origin: process.env.FRONTEND_ORIGIN || true,
-  credentials: true,
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept']
-}));
-
 // Setup winston logger
 const logger = winston.createLogger({
   level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
@@ -72,13 +66,21 @@ connectDatabase().catch(err => {
 // Security middleware
 app.use(helmet());
 
-// CORS
+// Consolidated CORS configuration for REST endpoints
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    origin:
+      process.env.FRONTEND_URL ||
+      process.env.FRONTEND_ORIGIN ||
+      'http://localhost:5173',
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
+    allowedHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-Requested-With',
+      'Accept'
+    ],
     exposedHeaders: ['Authorization']
   })
 );

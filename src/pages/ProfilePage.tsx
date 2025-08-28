@@ -318,20 +318,14 @@ const ProfilePage: React.FC = () => {
             <form className="space-y-6" autoComplete="on">
               <div>
                 <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-2">Full Name</label>
-                {isEditing ? (
-                  <input id="profile-name" name="name" type="text" value={profileData.name} onChange={e => handleInputChange('name', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-gray-300" />
-                ) : (
-                  <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.name}</div>
-                )}
+                {/* Full Name is not editable by the user */}
+                <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.name}</div>
               </div>
-
+ 
               <div>
                 <label htmlFor="profile-email" className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
-                {isEditing ? (
-                  <input id="profile-email" name="email" type="email" value={profileData.email} onChange={e => handleInputChange('email', e.target.value)} className="w-full px-4 py-3 rounded-lg border border-gray-300" />
-                ) : (
-                  <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.email}</div>
-                )}
+                {/* Email is not editable by the user */}
+                <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.email}</div>
               </div>
 
               <div>

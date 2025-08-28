@@ -74,7 +74,7 @@ const JournalDetailPage: React.FC = () => {
     setError(null);
     try {
       const token = localStorage.getItem('papup_token');
-      await axios.put(`${API_BASE_URL}/journal/${id}`, { privacy: newPrivacy }, {
+      await axios.put(`${API_BASE_URL}/api/journal/${id}`, { privacy: newPrivacy }, {
         headers: { Authorization: `Bearer ${token}` }
       });
       setJournal(journal => journal ? { ...journal, privacy: newPrivacy } : journal);
