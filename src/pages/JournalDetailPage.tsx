@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import ReactMarkdown from 'react-markdown';
@@ -32,6 +32,11 @@ const JournalDetailPage: React.FC = () => {
   const [privacy, setPrivacy] = useState<'private' | 'friends' | 'public'>('private');
   const [error, setError] = useState<string | null>(null);
 
+  // Delete confirmation modal state
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const cancelBtnRef = useRef<HTMLButtonElement | null>(null);
+
   useEffect(() => {
     const fetchJournal = async () => {
       setLoading(true);
@@ -52,10 +57,28 @@ const JournalDetailPage: React.FC = () => {
     fetchJournal();
   }, [id]);
 
-  const handleEdit = () => navigate(`/journal/${id}/edit`);
-  const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this journal?')) return;
+  // Modal a11y: focus first action when opened & handle Escape
+  useEffect(() => {
+    if (showConfirm) {
+      // Focus Cancel on open
+      const t = setTimeout(() => cancelBtnRef.current?.focus(), 0);
+      // Escape to close
+      const onKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setShowConfirm(false);
+      };
+      window.addEventListener('keydown', onKeyDown);
+      return () => {
+        clearTimeout(t);
+        window.removeEventListener('keydown', onKeyDown);
+      };
+    }
+  }, [showConfirm]);
+
+  const openDeleteModal = () => setShowConfirm(true);
+
+  const confirmDelete = async () => {
     setError(null);
+    setIsDeleting(true);
     try {
       const token = localStorage.getItem('papup_token');
       await axios.delete(`${API_BASE_URL}/api/journal/${id}`, {
@@ -63,7 +86,10 @@ const JournalDetailPage: React.FC = () => {
       });
       navigate('/journals');
     } catch {
+      setShowConfirm(false);
       setError('Failed to delete journal.');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -83,6 +109,8 @@ const JournalDetailPage: React.FC = () => {
       setError('Failed to update privacy.');
     }
   };
+
+  const handleEdit = () => navigate(`/journal/${id}/edit`);
 
   const handleLogout = () => {
     localStorage.removeItem('papup_token');
@@ -148,7 +176,7 @@ const JournalDetailPage: React.FC = () => {
 
             {/* Error Message */}
             {error && (
-              <div className="mb-4 text-center text-red-500 bg-red-100 border border-red-200 rounded-lg px-4 py-2">
+              <div className="mb-4 text-center text-red-500 bg-red-100 border border-red-2 00 rounded-lg px-4 py-2">
                 {error}
               </div>
             )}
@@ -221,7 +249,7 @@ const JournalDetailPage: React.FC = () => {
                 ✏️ Edit Entry
               </button>
               <button
-                onClick={handleDelete}
+                onClick={openDeleteModal}
                 className="flex-1 px-6 py-3 bg-red-500 hover:bg-red-600 text-white font-semibold rounded-xl transition-all duration-200 shadow-lg"
               >
                 🗑️ Delete Entry
@@ -231,6 +259,57 @@ const JournalDetailPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Confirmation Modal */}
+      {showConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-modal-title"
+        >
+          {/* Overlay */}
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setShowConfirm(false)}
+          />
+          {/* Dialog */}
+          <div className="relative z-10 w-full max-w-md mx-4">
+            <div className="bg-white rounded-2xl shadow-2xl border border-white/30 overflow-hidden">
+              <div className="p-6">
+                <div className="flex items-center space-x-3 mb-3">
+                  <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+                    <span className="text-red-600 text-xl">⚠️</span>
+                  </div>
+                  <h3 id="delete-modal-title" className="text-lg font-semibold text-slate-800">
+                    Delete this journal?
+                  </h3>
+                </div>
+                <p className="text-slate-600">
+                  This action is permanent. You can’t undo this.
+                </p>
+              </div>
+              <div className="bg-slate-50 px-6 py-4 flex items-center justify-end gap-3">
+                <button
+                  ref={cancelBtnRef}
+                  onClick={() => setShowConfirm(false)}
+                  disabled={isDeleting}
+                  className="px-4 py-2 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={confirmDelete}
+                  disabled={isDeleting}
+                  className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-60"
+                >
+                  {isDeleting ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 };

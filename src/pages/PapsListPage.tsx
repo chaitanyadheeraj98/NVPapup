@@ -165,14 +165,19 @@ const PapsListPage: React.FC = () => {
                   <div className="flex items-start justify-between mb-4">
                     <div className="flex items-center space-x-4">
                       <div className="relative">
-                        <div className="w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-blue-500 to-purple-600">
+                        <div className="w-16 h-16 rounded-full overflow-hidden bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center text-white">
                           {pap.avatar ? (
                             <img
                               src={pap.avatar}
                               alt={safeName}
                               className="w-full h-full object-cover"
-                              onError={e => {
-                                (e.currentTarget as HTMLImageElement).src = defaultAvatarSrc;
+                              onError={(e) => {
+                                const img = e.currentTarget as HTMLImageElement;
+                                // Prevent infinite onError -> src swap loops
+                                if (img.dataset.failed === '1') return;
+                                img.dataset.failed = '1';
+                                img.onerror = null;                // stop further error handling
+                                img.src = defaultAvatarSrc;        // swap to local/default avatar
                               }}
                             />
                           ) : (

@@ -363,7 +363,7 @@ const DashboardPage: React.FC = () => {
                   </button>
                   <button
                     onClick={handlePapup}
-                    className="px-8 py-4 bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-600 hover:to-teal-500 text-white font-semibold rounded-2xl transition-all duration-200 transform hover:scale-105 shadow-lg"
+                    className="px-8 py-4 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-yellow-500 hover:via-yellow-600 hover:to-yellow-700 text-white font-semibold rounded-2xl transition-all duration-200 transform hover:scale-105 shadow-lg"
                   >
                     <div className="flex items-center space-x-2">
                       <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
