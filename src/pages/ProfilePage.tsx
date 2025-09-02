@@ -7,6 +7,7 @@ import { API_BASE_URL } from '../config';
 const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const [isEditing, setIsEditing] = useState(false);
+
   interface ProfilePreferences {
     theme: string;
     notifications: boolean;
@@ -33,9 +34,10 @@ const ProfilePage: React.FC = () => {
       theme: 'light',
       notifications: true,
       privacy: 'private',
-      autoBioEnabled: false // NEW: persisted toggle default
+      autoBioEnabled: false
     }
   });
+
   const [showAvatarSelector, setShowAvatarSelector] = useState(false);
   const [avatarList, setAvatarList] = useState<string[]>([]);
   const [avatarIndex, setAvatarIndex] = useState(0);
@@ -44,8 +46,36 @@ const ProfilePage: React.FC = () => {
   const [journalStats, setJournalStats] = useState({
     totalEntries: 0,
     dayStreak: 0,
-    avgMood: 0,
+    avgMood: 0
   });
+
+  // --- Delete Account Modal State ---
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deleteConfirmButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // Close modal on ESC, trap initial focus
+  useEffect(() => {
+    if (!showDeleteModal) return;
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowDeleteModal(false);
+    };
+    document.addEventListener('keydown', onKey);
+
+    // focus primary action for accessibility
+    const t = setTimeout(() => deleteConfirmButtonRef.current?.focus(), 0);
+
+    // prevent body scroll while modal open
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      clearTimeout(t);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showDeleteModal]);
 
   useEffect(() => {
     fetch('/avatars/avatars.json')
@@ -69,7 +99,7 @@ const ProfilePage: React.FC = () => {
             theme: user?.preferences?.theme ?? 'light',
             notifications: user?.preferences?.notifications ?? true,
             privacy: user?.preferences?.privacy ?? 'private',
-            autoBioEnabled: user?.preferences?.autoBioEnabled ?? false // ensure default
+            autoBioEnabled: user?.preferences?.autoBioEnabled ?? false
           }
         });
       } catch (error) {
@@ -99,21 +129,18 @@ const ProfilePage: React.FC = () => {
     const fetchJournalStats = async () => {
       try {
         const token = localStorage.getItem('papup_token');
-        // use the dedicated stats endpoint (avoid conditional GET / caching issues)
         const res = await axios.get(`${API_BASE_URL}/api/journal/stats`, {
           headers: token ? { Authorization: `Bearer ${token}` } : {}
         });
 
         if (res.data?.success && res.data?.data) {
           const data = res.data.data;
-          // backend should return totalEntries, dayStreak and either avgMood or moodPercent
           const totalEntries = Number(data.totalEntries ?? 0);
           const dayStreak = Number(data.dayStreak ?? 0);
           const avgMood = typeof data.moodPercent === 'number' ? Math.round(data.moodPercent) : Math.round(data.avgMood ?? 0);
 
           if (mounted) setJournalStats({ totalEntries, dayStreak, avgMood });
         } else {
-          // fallback to zeros when response shape unexpected
           if (mounted) setJournalStats({ totalEntries: 0, dayStreak: 0, avgMood: 0 });
         }
       } catch (error) {
@@ -121,27 +148,22 @@ const ProfilePage: React.FC = () => {
       }
     };
 
-    // initial fetch + polling
     fetchJournalStats();
     intervalId = window.setInterval(fetchJournalStats, 10000);
 
-    // same-page custom event
     const handleJournalUpdated = () => fetchJournalStats();
     window.addEventListener('journalUpdated', handleJournalUpdated);
 
-    // cross-tab localStorage (fires in other tabs)
     const handleStorage = (e: StorageEvent) => {
       if (e.key === 'papup_journal_update') fetchJournalStats();
     };
     window.addEventListener('storage', handleStorage);
 
-    // refresh on visibility (when tab becomes active)
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') fetchJournalStats();
     };
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // BroadcastChannel cross-tab same-origin
     if (channel) {
       channel.addEventListener('message', fetchJournalStats);
     }
@@ -178,9 +200,24 @@ const ProfilePage: React.FC = () => {
         headers: token ? { Authorization: `Bearer ${token}` } : {}
       });
       console.log('Profile updated');
-      // refresh local state from server if needed
     } catch (err) {
       console.error('Failed to update profile:', err);
+    }
+  };
+
+  // NEW: Delete account confirmed action (from modal)
+  const confirmDeleteAccount = async () => {
+    try {
+      setDeleting(true);
+      const token = localStorage.getItem('papup_token');
+      await axios.delete(`${API_BASE_URL}/api/user/profile`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      localStorage.removeItem('papup_token');
+      navigate('/login');
+    } catch {
+      alert('Failed to delete account. Please try again.');
+      setDeleting(false);
     }
   };
 
@@ -189,7 +226,6 @@ const ProfilePage: React.FC = () => {
     const current = profileData.preferences?.autoBioEnabled ?? false;
     const newVal = !current;
 
-    // optimistic UI update
     setProfileData((prev: ProfileData) => ({
       ...prev,
       preferences: { ...prev.preferences, autoBioEnabled: newVal }
@@ -197,7 +233,6 @@ const ProfilePage: React.FC = () => {
 
     try {
       const token = localStorage.getItem('papup_token');
-      // send only preferences to avoid accidental overwrite of other fields
       await axios.put(
         `${API_BASE_URL}/api/user/profile`,
         { preferences: { ...profileData.preferences, autoBioEnabled: newVal } },
@@ -205,7 +240,6 @@ const ProfilePage: React.FC = () => {
       );
     } catch (err) {
       console.error('Failed to persist autoBioEnabled:', err);
-      // revert on failure
       setProfileData((prev: ProfileData) => ({
         ...prev,
         preferences: { ...prev.preferences, autoBioEnabled: current }
@@ -318,43 +352,49 @@ const ProfilePage: React.FC = () => {
             <form className="space-y-6" autoComplete="on">
               <div>
                 <label htmlFor="profile-name" className="block text-sm font-medium text-slate-700 mb-2">Full Name</label>
-                {/* Full Name is not editable by the user */}
                 <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.name}</div>
               </div>
- 
+
               <div>
                 <label htmlFor="profile-email" className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
-                {/* Email is not editable by the user */}
                 <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.email}</div>
               </div>
 
               <div>
                 <label htmlFor="profile-bio" className="block text-sm font-medium text-slate-700 mb-2">Bio</label>
                 {isEditing ? (
-                  <textarea id="profile-bio" name="bio" value={profileData.bio} onChange={e => handleInputChange('bio', e.target.value)} rows={4} className="w-full px-4 py-3 rounded-lg border border-gray-300 min-h-[80px]" />
+                  <textarea
+                    id="profile-bio"
+                    name="bio"
+                    value={profileData.bio}
+                    onChange={e => handleInputChange('bio', e.target.value)}
+                    rows={4}
+                    className="w-full px-4 py-3 rounded-lg border border-gray-300 min-h-[80px]"
+                  />
                 ) : (
                   <div className="px-4 py-3 bg-white/50 rounded-xl text-slate-700">{profileData.bio}</div>
                 )}
               </div>
 
               {isEditing && (
-                <div className="flex justify-end space-x-3 pt-4">
-                  <button onClick={() => setIsEditing(false)} className="px-6 py-3 bg-white/50 border border-white/30 text-slate-700 rounded-xl">Cancel</button>
-                  <button onClick={handleSave} className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl">Save Changes</button>
+                <div className="flex flex-wrap justify-end gap-3 pt-4">
                   <button
                     type="button"
-                    onClick={async () => {
-                      if (window.confirm('Are you sure you want to delete your account? This action cannot be undone.')) {
-                        try {
-                          const token = localStorage.getItem('papup_token');
-                          await axios.delete(`${API_BASE_URL}/api/user/profile`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
-                          localStorage.removeItem('papup_token');
-                          navigate('/login');
-                        } catch {
-                          alert('Failed to delete account. Please try again.');
-                        }
-                      }
-                    }}
+                    onClick={() => setIsEditing(false)}
+                    className="px-6 py-3 bg-white/50 border border-white/30 text-slate-700 rounded-xl"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    className="px-6 py-3 bg-gradient-to-r from-blue-600 to-purple-600 text-white rounded-xl"
+                  >
+                    Save Changes
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteModal(true)}
                     className="px-6 py-3 bg-red-600 text-white rounded-xl"
                   >
                     Delete Account
@@ -390,7 +430,6 @@ const ProfilePage: React.FC = () => {
                 </button>
               </li>
 
-              {/* NEW: Automatic AI Bio toggle */}
               <li className="flex items-center justify-between">
                 <div className="relative group">
                   <h3 className="font-medium text-slate-700">Automatic AI Bio</h3>
@@ -450,6 +489,62 @@ const ProfilePage: React.FC = () => {
           </section>
         </section>
       </main>
+
+      {/* --- Delete Account Confirm Modal --- */}
+      {showDeleteModal && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-title"
+          aria-describedby="delete-desc"
+        >
+          {/* Backdrop */}
+          <button
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            aria-label="Close"
+            onClick={() => !deleting && setShowDeleteModal(false)}
+          />
+          {/* Modal Card */}
+          <div className="relative z-[101] w-full max-w-md mx-4 rounded-2xl border border-white/20 bg-gradient-to-br from-white to-slate-50 shadow-2xl p-6">
+            <div className="flex items-start space-x-4">
+              <div className="shrink-0 w-12 h-12 rounded-full bg-red-100 flex items-center justify-center">
+                <svg className="w-6 h-6 text-red-600" viewBox="0 0 24 24" fill="none">
+                  <path stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+              </div>
+              <div className="flex-1">
+                <h3 id="delete-title" className="text-xl font-semibold text-slate-900">
+                  Delete your account?
+                </h3>
+                <p id="delete-desc" className="mt-1 text-sm text-slate-600">
+                  This action is permanent and cannot be undone. All your data, including journals and preferences, will be removed.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setShowDeleteModal(false)}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                ref={deleteConfirmButtonRef}
+                type="button"
+                onClick={confirmDeleteAccount}
+                disabled={deleting}
+                className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-60"
+              >
+                {deleting ? 'Deleting…' : 'Yes, delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardLayout>
   );
 };
