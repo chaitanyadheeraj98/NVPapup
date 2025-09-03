@@ -26,7 +26,7 @@ export interface IUser extends Document {
     theme: 'light' | 'dark' | 'auto';
     notifications: boolean;
     privacy: 'private' | 'friends' | 'public';
-    autoBioEnabled?: boolean; // NEW persisted toggle for automatic AI bio updates
+    autoBioEnabled?: boolean;
   };
   interests: string[];
   location?: string;
@@ -42,6 +42,19 @@ export interface IUser extends Document {
   walletTransactions?: IWalletTxn[];
   gender: 'male' | 'female';
   age: number;
+
+  // NEW fields for hybrid scoring / embeddings
+  traits?: Record<'O' | 'C' | 'E' | 'A' | 'N', number> & {
+    sigma?: Partial<Record<'O' | 'C' | 'E' | 'A' | 'N', number>>;
+    version?: string;
+  };
+  attachment?: Partial<Record<'secure' | 'anxious' | 'avoidant' | 'disorganized', number>>;
+  exposure?: { shownTo?: string[]; lastSeenAt?: Date[] };
+  embedding?: number[];
+  embeddingModel?: string;
+  embeddingDim?: number;
+  qualityScore?: number;
+  topics?: string[];
 }
 
 export interface IUserModel extends Model<IUser> {
@@ -77,7 +90,6 @@ const UserSchema = new Schema<IUser, IUserModel>(
       unique: true,
       lowercase: true,
       trim: true,
-      // allow modern TLDs (>= 2 chars) to match frontend Yup
       match: [/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, 'Please enter a valid email']
     },
     password: {
@@ -114,7 +126,7 @@ const UserSchema = new Schema<IUser, IUserModel>(
         enum: ['private', 'friends', 'public'],
         default: 'private'
       },
-      autoBioEnabled: { type: Boolean, default: false } // NEW persisted flag
+      autoBioEnabled: { type: Boolean, default: false }
     },
     interests: [
       {
@@ -160,7 +172,20 @@ const UserSchema = new Schema<IUser, IUserModel>(
       min: [18, 'You must be at least 18 years old'],
       max: [120, 'Please enter a valid age'],
       required: [true, 'Age is required']
-    }
+    },
+
+    // NEW fields
+    traits: { type: Object, default: {} },
+    attachment: { type: Object, default: {} },
+    exposure: {
+      shownTo: { type: [String], default: [] },
+      lastSeenAt: { type: [Date], default: [] }
+    },
+    embedding: { type: [Number], default: [] },
+    embeddingModel: { type: String },
+    embeddingDim: { type: Number },
+    qualityScore: { type: Number, default: 0.5 },
+    topics: { type: [String], default: [] }
   },
   {
     timestamps: true
@@ -181,8 +206,6 @@ UserSchema.methods.comparePassword = async function (this: IUser, candidatePassw
 };
 
 // ----- Statics -----
-// Safe replacement: only persist papcorns when provided as non-empty AI tag array.
-// Legacy string input is treated as no-op to avoid accidental overwrites.
 UserSchema.statics.updatePapcornsFromJournal = async function (userId: string, journalTextOrAiTags?: string[] | string) {
   try {
     if (!userId) return;
@@ -194,7 +217,6 @@ UserSchema.statics.updatePapcornsFromJournal = async function (userId: string, j
         $set: { papcorns }
       });
     }
-    // legacy string input => no-op
     return;
   } catch (err) {
     console.error('updatePapcornsFromJournal error (non-fatal):', err);
