@@ -16,93 +16,95 @@ import PapsListPage from './pages/PapsListPage'; // ✅ added import
 
 function App() {
   return (
-    <Router>
-      <Routes>
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/signup" element={<SignupPage />} />
-        <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute>
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/journals"
-          element={
-            <ProtectedRoute>
-              <JournalPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/journal/:id"
-          element={
-            <ProtectedRoute>
-              <JournalDetailPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/journal/:id/edit"
-          element={
-            <ProtectedRoute>
-              <EditJournalPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/paps"
-          element={
-            <ProtectedRoute>
-              <PapsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/paps-list" // ✅ added route
-          element={
-            <ProtectedRoute>
-              <PapsListPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/chat/:papId"
-          element={
-            <ProtectedRoute>
-              <ChatPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/wallet"
-          element={
-            <ProtectedRoute>
-              <WalletPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/public-forum"
-          element={
-            <ProtectedRoute>
-              <PublicForum />
-            </ProtectedRoute>
-          }
-        />
-      </Routes>
-    </Router>
+    <div className="px-4 md:px-8">
+      <Router>
+        <Routes>
+          <Route path="/" element={<Navigate to="/login" replace />} />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/signup" element={<SignupPage />} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <DashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/journals"
+            element={
+              <ProtectedRoute>
+                <JournalPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/journal/:id"
+            element={
+              <ProtectedRoute>
+                <JournalDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/journal/:id/edit"
+            element={
+              <ProtectedRoute>
+                <EditJournalPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/paps"
+            element={
+              <ProtectedRoute>
+                <PapsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/paps-list" // ✅ added route
+            element={
+              <ProtectedRoute>
+                <PapsListPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/chat/:papId"
+            element={
+              <ProtectedRoute>
+                <ChatPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/wallet"
+            element={
+              <ProtectedRoute>
+                <WalletPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/public-forum"
+            element={
+              <ProtectedRoute>
+                <PublicForum />
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </Router>
+    </div>
   );
 }
 
