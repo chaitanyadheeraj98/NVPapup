@@ -117,18 +117,29 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     let qualityReasons: string[] = [];
     let qualityFlags: string[] = [];
     let scoredBy: 'gemini' | 'heuristic' = 'heuristic';
+
     try {
       const r = await scoreJournalWithGemini(content);
       qualityScore = r.score;
       qualityReasons = r.reasons || [];
       qualityFlags = r.flags || [];
-      scoredBy = 'gemini';
+
+      // If references are missing or embedding failed, treat as heuristic
+      if (qualityFlags.includes('no_reference_embeddings') || qualityFlags.includes('embedding_failed')) {
+        scoredBy = 'heuristic';
+      } else {
+        scoredBy = 'gemini';
+      }
     } catch (e) {
       console.warn('Gemini scoring failed, falling back to heuristic:', (e instanceof Error) ? e.message : e);
+      // Use the improved heuristic if scoring service unavailable
       qualityScore = scoreJournalQuality(content);
+      qualityReasons = ['Fallback heuristic scoring'];
+      qualityFlags = [];
       scoredBy = 'heuristic';
     }
 
+    // credits logic unchanged but now uses the new qualityScore
     let creditsToAdd = 0;
     if (qualityScore >= 3) creditsToAdd = 1;
     if (qualityScore >= 6) creditsToAdd = 2;
@@ -147,7 +158,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     if (papcorns.length > 0) updateOps.$set = { papcorns };
     await User.findByIdAndUpdate(ownerId, updateOps);
 
-    // Fire-and-forget scorecard update (use ownerId string and journal id)
+    // Fire-and-forget scorecard update
     try {
       const journalId = journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : String(journal._id);
       deriveFromJournalAndUpsert(ownerId.toString(), journalId)

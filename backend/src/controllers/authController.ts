@@ -3,6 +3,7 @@ import bcrypt from 'bcrypt';
 import User, { IUser } from '../models/User';
 import { generateToken } from '../utils/jwt';
 import validator from 'validator';
+import { MIN_AGE, MAX_AGE } from '../constants/ageLimits';
 
 // Helper function to sanitize email input for NoSQL injection prevention
 function sanitizeEmail(email: string): string {
@@ -49,10 +50,10 @@ export const register = async (req: Request, res: Response): Promise<Response | 
       });
     }
 
-    if (age < 13 || age > 120) {
+    if (age < MIN_AGE || age > MAX_AGE) {
       return res.status(400).json({
         success: false,
-        message: 'Age must be between 13 and 120'
+        message: `Age must be between ${MIN_AGE} and ${MAX_AGE}`
       });
     }
 

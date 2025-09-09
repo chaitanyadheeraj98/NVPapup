@@ -1,6 +1,7 @@
 import mongoose, { Document, Schema, Model } from 'mongoose';
 import bcrypt from 'bcrypt';
 import { extractPapcorns } from '../utils/papcornExtractor';
+import { MIN_AGE, MAX_AGE } from '../constants/ageLimits';
 
 // ----- Types -----
 export interface IWalletTxn {
@@ -169,8 +170,8 @@ const UserSchema = new Schema<IUser, IUserModel>(
     },
     age: {
       type: Number,
-      min: [18, 'You must be at least 18 years old'],
-      max: [120, 'Please enter a valid age'],
+      min: [MIN_AGE, `You must be at least ${MIN_AGE} years old`],
+      max: [MAX_AGE, 'Please enter a valid age'],
       required: [true, 'Age is required']
     },
 
