@@ -38,11 +38,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({ children, onLogout })
     if (!userId) return;
 
     socketRef.current = socketIOClient(API_BASE_URL, {
+      auth: { token },
       transports: ['websocket'],
       withCredentials: true,
     });
 
-    socketRef.current.emit('joinRoom', userId);
+    socketRef.current.on('connect', () => {
+      socketRef.current?.emit('joinRoom', userId);
+    });
 
     socketRef.current.on('voteNotification', (data: { message: string; time: string; pollId: string; totalVotes?: number }) => {
       setNotifications(prev => [
