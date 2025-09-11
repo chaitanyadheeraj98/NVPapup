@@ -211,7 +211,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onLogout }) => {
 
           <button
             onClick={handleLogout}
-            className="w-full p-3 rounded-xl bg-red-600/20 border border-red-500/30 text-red-400 hover:bg-red-600/30 hover:text-red-300 transition-all duration-200 flex items-center justify-center space-x-2 group"
+            className="w-full p-3 rounded-xl bg-blue-600/20 border border-blue-500/30 text-blue-400 hover:bg-blue-600/30 hover:text-blue-300 transition-all duration-200 flex items-center justify-center space-x-2 group"
           >
             <svg className="w-4 h-4 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013 3v1" />
