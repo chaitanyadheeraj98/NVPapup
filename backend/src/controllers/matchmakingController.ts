@@ -10,7 +10,7 @@
 // - Safer degrade path if embeddings are unavailable
 
 import { Request, Response } from 'express';
-import User from '../models/User';
+import User, { IUser } from '../models/User';
 // import { GoogleGenAI } from '@google/genai'; // legacy (commented for future)
 import { SBERT_MODEL_NAME } from '../utils/embedSbert';
 import { getVec } from '../services/embeddingService';
@@ -70,8 +70,8 @@ interface UserCandidate {
   name?: string;
   avatar?: string;
   bio?: string;
-  papcorns?: unknown;
-  interests?: unknown;
+  papcorns?: IUser['papcorns'];
+  interests?: IUser['interests'];
   lastActive?: string | Date | null;
   recentMoods?: Mood[];
   isOnline?: boolean;
@@ -85,8 +85,8 @@ interface UserCandidate {
   embedding?: number[];
   embeddingModel?: string;
   embeddingDim?: number;
-  qualityScore?: number;
-  topics?: string[];
+  qualityScore?: IUser['qualityScore'];
+  topics?: IUser['topics'];
 }
 
 // --------------------------- Utilities --------------------------------
@@ -135,7 +135,7 @@ interface CandidateMatch {
   name: string;
   avatar: string;
   bio: string;
-  interests: unknown[];
+  interests: IUser['interests'];
   recentMoods: Mood[];
   journalCount: number;
   matchPercentage: number;
