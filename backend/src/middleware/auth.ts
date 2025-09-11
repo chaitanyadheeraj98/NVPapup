@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { verifyToken, JWTPayload } from '../utils/jwt';
 import User, { IUser } from '../models/User';
+import logger from '../utils/logger';
 
 // Helper to extract token from Authorization header
 function extractToken(authHeader?: string): string | null {
@@ -67,7 +68,7 @@ export const authenticateToken = async (
       if (!foundUser) {
         // In development mode, allow requests with valid tokens even if user not in DB
         if (process.env.NODE_ENV !== 'production') {
-          console.warn(`[AUTH] DEV MODE: User ${foundUserId} not found in DB but has valid token. Creating virtual user.`);
+          logger.warn(`[AUTH] DEV MODE: User ${foundUserId} not found in DB but has valid token. Creating virtual user.`);
           
           // Create a virtual user object with minimal required fields
           req.user = {
@@ -108,11 +109,11 @@ export const authenticateToken = async (
       // Normal flow - user found
       req.user = foundUser;
     } catch (dbError) {
-      console.error('[AUTH] Database error finding user:', dbError);
+  logger.error('[AUTH] Database error finding user:', dbError);
       
       // In development, create virtual user
       if (process.env.NODE_ENV !== 'production') {
-        console.warn('[AUTH] DEV MODE: Database error, creating virtual user');
+  logger.warn('[AUTH] DEV MODE: Database error, creating virtual user');
         // Create a virtual user object with minimal required fields
         req.user = {
           _id: String(foundUserId),
@@ -155,13 +156,13 @@ export const authenticateToken = async (
         await User.updateOne({ _id: req.user._id }, { $set: { lastActive: new Date(), isOnline: true } });
       }
     } catch (updateErr) {
-      console.warn('Non-critical error updating user lastActive:', updateErr);
+  logger.warn('Non-critical error updating user lastActive:', updateErr);
       // Don't fail auth just because the lastActive update failed
     }
 
     next();
   } catch (error) {
-    console.error('Authentication error:', error);
+  logger.error('Authentication error:', error);
 
     if (error instanceof Error) {
       if (error.name === 'JsonWebTokenError') {

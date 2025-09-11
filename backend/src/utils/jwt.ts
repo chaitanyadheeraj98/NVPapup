@@ -1,23 +1,12 @@
 import jwt from 'jsonwebtoken';
 import { IUser } from '../models/User';
-import winston from 'winston';
+import logger from './logger';
 
 // Use environment variables for issuer and audience for flexibility
 const JWT_ISSUER = process.env.JWT_ISSUER || 'papup-backend';
 const JWT_AUDIENCE = process.env.JWT_AUDIENCE || 'papup-frontend';
 
-// Setup winston logger
-const logger = winston.createLogger({
-  level: 'info',
-  format: winston.format.combine(
-    winston.format.timestamp(),
-    winston.format.simple()
-  ),
-  transports: [
-    new winston.transports.Console()
-    // You can add file transports or other transports here
-  ]
-});
+// using shared logger imported above
 
 export interface JWTPayload {
   userId?: string;
@@ -75,35 +64,30 @@ export const verifyToken = (token: string): JWTPayload => {
         throw new Error('Token payload missing userId');
       } else {
         // In development, log warning but continue
-        console.warn('[JWT] Token has no userId/id/_id field:', decoded);
+        logger.warn({ message: '[JWT] Token has no userId/id/_id field', decoded });
       }
     }
     
     return decoded;
   } catch (error) {
-    // Use winston for logging in production, console.error otherwise
-    if (process.env.NODE_ENV === 'production') {
-      logger.error('JWT verification failed:', error);
-    } else {
-      console.error('[JWT] Verification failed:', error);
-      
-      // In development, try to decode token without verification as a last resort
-      if (process.env.NODE_ENV !== 'production') {
-        try {
-          console.warn('[JWT] DEV MODE: Attempting to decode token without verification');
-          const parts = token.split('.');
-          if (parts.length === 3) {
-            // Base64 decode the payload (middle part)
-            const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
-            console.warn('[JWT] DEV MODE: Using unverified payload:', payload);
-            return payload;
-          }
-        } catch (decodeErr) {
-          console.error('[JWT] Even basic token decoding failed:', decodeErr);
+    logger.error({ err: error, message: '[JWT] Verification failed' });
+
+    // In development, try to decode token without verification as a last resort
+    if (process.env.NODE_ENV !== 'production') {
+      try {
+        logger.warn('[JWT] DEV MODE: Attempting to decode token without verification');
+        const parts = token.split('.');
+        if (parts.length === 3) {
+          // Base64 decode the payload (middle part)
+          const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
+          logger.warn({ message: '[JWT] DEV MODE: Using unverified payload', payload });
+          return payload as JWTPayload;
         }
+      } catch (decodeErr) {
+        logger.error({ err: decodeErr, message: '[JWT] Even basic token decoding failed' });
       }
     }
-    
+
     throw error instanceof Error ? error : new Error('Invalid or expired token');
   }
 };

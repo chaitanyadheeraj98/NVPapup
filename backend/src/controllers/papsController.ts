@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import mongoose from 'mongoose';
 import User from '../models/User';
 import Journal from '../models/Journal';
+import logger from '../utils/logger'
 
 interface AuthUser {
   id?: string | mongoose.Types.ObjectId;
@@ -134,7 +135,7 @@ export const getPaps = async (req: Request, res: Response): Promise<Response | v
 
     return res.json({ success: true, data: { paps: papUsers.slice(0, limit) } });
   } catch (err: unknown) {
-    console.error('Get paps error:', err instanceof Error ? err.message : String(err));
+    logger.error({ message: 'Get paps error', err: err instanceof Error ? err.message : String(err) });
     return res.status(500).json({ success: false, message: 'Failed to fetch paps' });
   }
 };

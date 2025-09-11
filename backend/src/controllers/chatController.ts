@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import ChatMessage from '../models/ChatMessage';
 import { io } from '../server'; // server exports io
+import logger from '../utils/logger';
 
 // Define interface for user object
 interface UserRequest {
@@ -30,7 +31,7 @@ export const getChat = async (req: Request, res: Response) => {
     const messages = await ChatMessage.find({ chatKey }).sort({ timestamp: 1 }).lean();
     res.json({ messages });
   } catch (error) {
-    console.error('getChat error:', error);
+    logger.error('getChat error:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch messages' });
   }
 };
@@ -40,7 +41,7 @@ export const sendMessage = async (req: Request, res: Response) => {
     // Extract user ID from authenticated request
     const userId = getUserIdFromReq(req);
     if (!userId) {
-      console.error('sendMessage: No user ID found in request');
+      logger.error('sendMessage: No user ID found in request');
       return res.status(401).json({ success: false, message: 'Unauthorized' });
     }
 
@@ -57,8 +58,8 @@ export const sendMessage = async (req: Request, res: Response) => {
     
     // Create and save the message
     try {
-      // Log the attempt for debugging
-      console.log(`Attempting to save message from ${userId} to chat ${chatKey}`);
+  // Log the attempt for debugging
+  logger.info(`Attempting to save message from ${userId} to chat ${chatKey}`);
       
       const message = new ChatMessage({ 
         chatKey, 
@@ -67,16 +68,16 @@ export const sendMessage = async (req: Request, res: Response) => {
         timestamp: new Date() 
       });
       
-      const saved = await message.save();
-      console.log(`Message saved successfully: ${saved._id}`);
+  const saved = await message.save();
+  logger.info(`Message saved successfully: ${saved._id}`);
 
       // Emit to connected sockets in the chat room
       try {
-        console.log(`Broadcasting message ${saved._id} to room ${chatKey}`);
+  logger.info(`Broadcasting message ${saved._id} to room ${chatKey}`);
         io.to(chatKey).emit('newMessage', saved);
       } catch (emitErr) {
         // Non-critical error, just log it
-        console.warn('Failed to emit message to sockets:', emitErr);
+  logger.warn('Failed to emit message to sockets:', emitErr);
       }
 
       // Always return the saved message to the REST client
@@ -86,7 +87,7 @@ export const sendMessage = async (req: Request, res: Response) => {
         data: saved 
       });
     } catch (saveErr) {
-      console.error('Failed to save message:', 
+      logger.error('Failed to save message:',
         saveErr instanceof Error ? saveErr.stack || saveErr.message : saveErr);
       return res.status(500).json({ 
         success: false, 
@@ -94,7 +95,7 @@ export const sendMessage = async (req: Request, res: Response) => {
       });
     }
   } catch (error) {
-    console.error('sendMessage error:', 
+    logger.error('sendMessage error:',
       error instanceof Error ? error.stack || error.message : error);
     return res.status(500).json({ 
       success: false, 

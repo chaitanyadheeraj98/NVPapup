@@ -34,6 +34,7 @@ import {
   Attachment,
   Exposure,
 } from '../utils/matchmaking';
+import logger from '../utils/logger';
 
 // ----------------------------- Config ---------------------------------
 
@@ -212,9 +213,13 @@ export async function scoreCandidate(
     const candTagVec = embeddingUsable ? await getVec(candTagsJoined) : [];
 
     if (DEBUG_EMB && index < 2) {
-      console.log(
-        `[emb DEBUG] cand ${id} bioLen=${candBioVec.length} tagLen=${candTagVec.length} text~ ${redact(candText)}`
-      );
+      logger.info({
+        message: '[emb DEBUG] cand',
+        candidateId: id,
+        bioLen: candBioVec.length,
+        tagLen: candTagVec.length,
+        text: redact(candText),
+      });
     }
 
     const bioSim =
@@ -332,7 +337,7 @@ export async function scoreCandidate(
     if (DEBUG_EMB) {
       const errMsg =
         typeof e === 'object' && e !== null && 'message' in e ? (e as { message?: unknown }).message : String(e);
-      console.warn(`[matchmaking] candidate ${String(u._id)} error:`, errMsg);
+      logger.warn({ message: '[matchmaking] candidate error', candidateId: String(u._id), err: errMsg });
     }
     return null;
   }
@@ -362,17 +367,17 @@ export function formatMatchResponse(
 
 async function debugEmbeddingProbes() {
   if (!DEBUG_EMB) return;
-  try {
-    console.log('----- [emb DEBUG] model:', EMBEDDING_MODEL);
+    try {
+    logger.info({ message: '----- [emb DEBUG] model', model: EMBEDDING_MODEL });
     const v1 = await getVec('I love ice cream.');
     const v2 = await getVec('Ice cream is my favorite dessert.');
     const v3 = await getVec('The car needs a new engine.');
-    console.log('[emb DEBUG] lens:', v1.length, v2.length, v3.length);
+    logger.info({ message: '[emb DEBUG] lens', lens: [v1.length, v2.length, v3.length] });
     const s12 = cosineSimilarity(v1, v2);
     const s13 = cosineSimilarity(v1, v3);
-    console.log('[emb DEBUG] sim12=', s12.toFixed(3), ' sim13=', s13.toFixed(3));
+    logger.info({ message: '[emb DEBUG] sim', sim12: s12.toFixed(3), sim13: s13.toFixed(3) });
   } catch (e) {
-    console.warn('[emb DEBUG] probes failed:', e);
+    logger.warn({ message: '[emb DEBUG] probes failed', err: e });
   }
 }
 
@@ -489,11 +494,7 @@ export const getMatches = async (req: Request, res: Response) => {
 
     return res.json(formatMatchResponse(valid, limit, page, myBioVec));
   } catch (err) {
-    if (err && typeof err === 'object' && 'message' in err) {
-      console.error('[matchmaking] getMatches error:', (err as { message?: unknown }).message);
-    } else {
-      console.error('[matchmaking] getMatches error:', err);
-    }
+  logger.error({ err, message: '[matchmaking] getMatches error' });
     return res.status(500).json({ error: 'Server error fetching matches' });
   }
 };

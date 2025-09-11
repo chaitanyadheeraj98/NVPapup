@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import User from '../models/User';
 import Journal from '../models/Journal';
 import ChatMessage from '../models/ChatMessage';
+import logger from '../utils/logger';
 
 // Delete user and all related data
 export const deleteUserAccount = async (req: Request, res: Response) => {
@@ -23,7 +24,7 @@ export const deleteUserAccount = async (req: Request, res: Response) => {
 
     res.json({ success: true, message: 'Account and all user data deleted.' });
   } catch (error) {
-    console.error('Delete account error:', error);
+    logger.error('Delete account error:', error);
     res.status(500).json({ success: false, message: 'Failed to delete account.' });
   }
 };

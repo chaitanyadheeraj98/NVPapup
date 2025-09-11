@@ -1,4 +1,5 @@
 import { getEmbedding, SBERT_MODEL_NAME } from '../utils/embedSbert';
+import logger from '../utils/logger';
 
 // Embedding service with simple process-wide LRU cache
 
@@ -78,7 +79,7 @@ export async function getVec(text: string): Promise<Vec> {
   const vec = await embedQueue.run(() => getEmbedding(s));
   lruSet(k, vec.length ? vec : []);
   if (DEBUG_EMB && vec.length) {
-    console.log('[emb] ok:', EMBEDDING_MODEL, 'len:', vec.length, 'text~', redact(s));
+    logger.info({ message: '[emb] ok:', model: EMBEDDING_MODEL, length: vec.length, text: redact(s) });
   }
   return vec;
 }

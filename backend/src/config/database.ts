@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
+import logger from '../utils/logger';
 
 dotenv.config();
 
@@ -11,7 +12,7 @@ const connectDatabase = async (): Promise<void> => {
       throw new Error('MONGODB_URI is not defined in environment variables');
     }
 
-    console.log('🔗 Attempting to connect to MongoDB...');
+  logger.info('🔗 Attempting to connect to MongoDB...');
     
     // Add connection timeout and better options
     const conn = await mongoose.connect(mongoUri, {
@@ -27,31 +28,31 @@ const connectDatabase = async (): Promise<void> => {
       connectTimeoutMS: 10000
     });
     
-    console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
-    console.log(`📊 Database: ${conn.connection.name}`);
+  logger.info(`✅ MongoDB Connected: ${conn.connection.host}`);
+  logger.info(`📊 Database: ${conn.connection.name}`);
     
     // Handle connection events
     mongoose.connection.on('error', err => {
-      console.error('❌ MongoDB connection error:', err);
+  logger.error('❌ MongoDB connection error:', err);
     });
     
     mongoose.connection.on('disconnected', () => {
-      console.log('📡 MongoDB disconnected');
+  logger.info('📡 MongoDB disconnected');
     });
     
     // Add reconnection handler
     mongoose.connection.on('reconnected', () => {
-      console.log('🔄 MongoDB reconnected');
+  logger.info('🔄 MongoDB reconnected');
     });
     
   } catch (error) {
-    console.error('❌ Error connecting to MongoDB:', error);
-    console.log('🔧 Please check:');
-    console.log('   - Your internet connection');
-    console.log('   - MongoDB Atlas cluster is running');
-    console.log('   - Connection string is correct');
-    console.log('   - Network access is configured in Atlas');
-    console.log('   - Database user has proper permissions');
+  logger.error('❌ Error connecting to MongoDB:', error);
+  logger.info('🔧 Please check:');
+  logger.info('   - Your internet connection');
+  logger.info('   - MongoDB Atlas cluster is running');
+  logger.info('   - Connection string is correct');
+  logger.info('   - Network access is configured in Atlas');
+  logger.info('   - Database user has proper permissions');
     process.exit(1);
   }
 };

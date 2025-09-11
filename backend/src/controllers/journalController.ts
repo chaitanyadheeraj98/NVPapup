@@ -6,6 +6,7 @@ import User from '../models/User';
 import { extractPapcorns } from '../utils/papcornExtractor';
 import { scoreJournalWithGemini } from '../utils/aiScoring';
 import { deriveFromJournalAndUpsert } from './scoreCardController';
+import logger from '../utils/logger';
 
 interface MongoUpdateOperations {
   $addToSet: {
@@ -59,7 +60,7 @@ export const getJournals = async (req: Request, res: Response): Promise<Response
       }
     });
   } catch (error) {
-    console.error('Get journals error:', error);
+  logger.error('Get journals error:', error);
     return res.status(500).json({ success: false, message: 'Server error fetching journals' });
   }
 };
@@ -91,7 +92,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       );
       aiTags = Array.isArray(aiRes.data?.tags) ? aiRes.data.tags : [];
     } catch (err) {
-      console.warn(
+      logger.warn(
         'AI tag extraction failed (createJournal) - continuing',
         (err && typeof err === 'object' && 'message' in err) ? (err as Error).message : err
       );
@@ -131,7 +132,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
         scoredBy = 'gemini';
       }
     } catch (e) {
-      console.warn('Gemini scoring failed, falling back to heuristic:', (e instanceof Error) ? e.message : e);
+      logger.warn('Gemini scoring failed, falling back to heuristic:', (e instanceof Error) ? e.message : e);
       // Use the improved heuristic if scoring service unavailable
       qualityScore = scoreJournalQuality(content);
       qualityReasons = ['Fallback heuristic scoring'];
@@ -162,9 +163,9 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
     try {
       const journalId = journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : String(journal._id);
       deriveFromJournalAndUpsert(ownerId.toString(), journalId)
-        .catch(err => console.error('Background scorecard update failed:', err));
+        .catch(err => logger.error('Background scorecard update failed:', err));
     } catch (scorecardError) {
-      console.error('Failed to initiate scorecard update:', scorecardError);
+      logger.error('Failed to initiate scorecard update:', scorecardError);
     }
 
     return res.status(201).json({
@@ -173,7 +174,7 @@ export const createJournal = async (req: Request, res: Response): Promise<Respon
       data: { journal, papcorns, qualityScore, qualityReasons, qualityFlags, creditsToAdd, scoredBy }
     });
   } catch (error) {
-    console.error('Create journal error:', error);
+  logger.error('Create journal error:', error);
     return res.status(500).json({ success: false, message: 'Server error creating journal entry' });
   }
 };
@@ -189,8 +190,8 @@ export const getJournal = async (req: Request, res: Response): Promise<Response 
     const journal = await Journal.findOne({ _id: id, userId: ownerId }).select('-__v').lean();
     if (!journal) return res.status(404).json({ success: false, message: 'Journal not found' });
     return res.json({ success: true, data: { journal } });
-  } catch (error) {
-    console.error('Get journal error:', error);
+    } catch (error) {
+    logger.error('Get journal error:', error);
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -246,20 +247,20 @@ export const updateJournal = async (req: Request, res: Response): Promise<Respon
       if (papcorns.length > 0) updateOps.$set = { papcorns };
       await User.findByIdAndUpdate(ownerId, updateOps);
     } catch (papErr) {
-      console.warn('Failed to update papcorns on journal update (non-fatal):', papErr);
+      logger.warn('Failed to update papcorns on journal update (non-fatal):', papErr);
     }
 
     try {
       const journalId = journal._id instanceof mongoose.Types.ObjectId ? journal._id.toString() : String(journal._id);
       deriveFromJournalAndUpsert(ownerId.toString(), journalId)
-        .catch(err => console.error('Background scorecard update failed:', err));
-    } catch (scoreErr) {
-      console.error('Failed to initiate background scorecard update:', scoreErr);
+        .catch(err => logger.error('Background scorecard update failed:', err));
+      } catch (scoreErr) {
+        logger.error('Failed to initiate background scorecard update:', scoreErr);
     }
 
     return res.json({ success: true, message: 'Journal entry updated successfully', data: { journal } });
-  } catch (error) {
-    console.error('Update journal error:', error);
+    } catch (error) {
+    logger.error('Update journal error:', error);
     return res.status(500).json({ success: false, message: 'Server error updating journal entry' });
   }
 };
@@ -278,7 +279,7 @@ export const deleteJournal = async (req: Request, res: Response): Promise<Respon
     await User.findByIdAndUpdate(ownerId, { $inc: { journalCount: -1 } });
     return res.json({ success: true, message: 'Journal entry deleted successfully' });
   } catch (error) {
-    console.error('Delete journal error:', error);
+    logger.error('Delete journal error:', error);
     return res.status(500).json({ success: false, message: 'Server error deleting journal entry' });
   }
 };
@@ -291,7 +292,7 @@ export const submitJournal = async (req: Request, res: Response): Promise<Respon
     const user = await User.findByIdAndUpdate(ownerId, { $inc: { journalCredits: 1, journalCount: 1 } }, { new: true });
     return res.status(201).json({ message: 'Journal submitted', journalCredits: user?.journalCredits });
   } catch (error) {
-    console.error('submitJournal error:', error);
+    logger.error('submitJournal error:', error);
     return res.status(500).json({ message: 'Failed to submit journal' });
   }
 };
@@ -337,7 +338,7 @@ export const getJournalStats = async (req: Request, res: Response): Promise<Resp
 
     return res.json({ success: true, data: { totalEntries, dayStreak: streak, totalWords, avgMood: moodPercent ?? 0, moodPercent, moodBreakdown } });
   } catch (error) {
-    console.error('getJournalStats error:', error);
+    logger.error('getJournalStats error:', error);
     return res.status(500).json({ success: false, message: 'Failed to fetch journal stats' });
   }
 };

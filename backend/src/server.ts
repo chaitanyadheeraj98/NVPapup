@@ -3,7 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import helmet from 'helmet';
 import morgan from 'morgan';
-import winston from 'winston';
+import logger from './utils/logger';
 import http from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import connectDatabase from './config/database';
@@ -25,12 +25,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
-// Setup winston logger
-const logger = winston.createLogger({
-  level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
-  format: winston.format.combine(winston.format.timestamp(), winston.format.simple()),
-  transports: [new winston.transports.Console()]
-});
+// Using shared logger from ./utils/logger
 
 // Create HTTP server and Socket.IO server
 const server = http.createServer(app);
@@ -59,7 +54,7 @@ const io = new SocketIOServer(server, {
 
 // Connect to MongoDB
 connectDatabase().catch(err => {
-  logger.error('Database connection failed:', err);
+  logger.error({ err, message: 'Database connection failed' });
   process.exit(1);
 });
 
@@ -106,7 +101,7 @@ const avatarsDir = path.join(__dirname, '..', 'public', 'avatars');
 try {
   fs.mkdirSync(avatarsDir, { recursive: true });
 } catch (err) {
-  logger.warn('Could not ensure avatars directory exists:', err);
+  logger.warn({ err, message: 'Could not ensure avatars directory exists' });
 }
 // Serve static files (will return 404 if file not present)
 app.use('/avatars', express.static(avatarsDir, { maxAge: '1d' }));
@@ -657,7 +652,7 @@ app.use('*', (req, res) => {
 
 // Global error handler
 app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
-  logger.error('Global error:', err);
+  logger.error({ err, message: 'Global error' });
 
   if (res.headersSent) {
     return next(err);
@@ -694,7 +689,8 @@ io.use((socket: Socket, next) => {
     let source = 'unknown';
     
     // Log complete handshake debug data
-    logger.debug(`Socket handshake for ${socket.id}`, {
+    logger.debug({
+      message: `Socket handshake for ${socket.id}`,
       authPresent: !!socket.handshake.auth,
       headersPresent: !!socket.handshake.headers,
       queryPresent: !!socket.handshake.query
@@ -764,7 +760,7 @@ io.use((socket: Socket, next) => {
       logger.info(`Socket authenticated: ${socket.id} as user ${socket.data.userId} (token from ${source})`);
       return next();
     } catch (verifyErr) {
-      logger.error(`Token verification failed (${source}):`, verifyErr);
+  logger.error({ err: verifyErr, message: `Token verification failed (${source})` });
       
       // In development, allow token decode as fallback
       if (process.env.NODE_ENV !== 'production') {
@@ -775,14 +771,14 @@ io.use((socket: Socket, next) => {
             const payload = JSON.parse(Buffer.from(parts[1], 'base64').toString());
             const userId = payload?.id || payload?._id || payload?.userId || payload?.sub;
             if (userId) {
-              logger.warn(`DEV MODE: Using unverified token for socket ${socket.id} as user ${userId}`);
+        logger.warn({ message: `DEV MODE: Using unverified token for socket ${socket.id} as user ${userId}` });
               socket.data.userId = String(userId);
               socket.data.isUnverified = true;
               return next();
             }
           }
         } catch (decodeErr) {
-          logger.error('Failed to decode token as fallback:', decodeErr);
+    logger.error({ err: decodeErr, message: 'Failed to decode token as fallback' });
         }
       }
       
@@ -790,7 +786,7 @@ io.use((socket: Socket, next) => {
     }
   } catch (err: unknown) {
     const errorMessage = err instanceof Error ? err.message : String(err);
-    logger.error(`Socket auth error: ${errorMessage}`);
+  logger.error({ message: `Socket auth error: ${errorMessage}` });
     return next(new Error('Authentication process failed'));
   }
 });

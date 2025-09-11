@@ -4,6 +4,7 @@ import User, { IUser } from '../models/User';
 import { generateToken } from '../utils/jwt';
 import validator from 'validator';
 import { MIN_AGE, MAX_AGE } from '../constants/ageLimits';
+import logger from '../utils/logger';
 
 // Helper function to sanitize email input for NoSQL injection prevention
 function sanitizeEmail(email: string): string {
@@ -115,7 +116,7 @@ export const register = async (req: Request, res: Response): Promise<Response | 
     });
 
   } catch (error) {
-    console.error('🛑 Registration error', error);
+  logger.error('🛑 Registration error', error);
     res.status(500).json({
       success: false,
       message: 'Server error during registration'
@@ -190,7 +191,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     });
 
   } catch (error) {
-    console.error('💥 Login error', error);
+  logger.error('💥 Login error', error);
     res.status(500).json({
       success: false,
       message: 'Server error during login'
@@ -216,7 +217,7 @@ export const getProfile = async (req: Request, res: Response): Promise<Response 
     });
 
   } catch (error) {
-    console.error('Profile error', error);
+  logger.error('Profile error', error);
     res.status(500).json({
       success: false,
       message: 'Server error'
@@ -259,7 +260,7 @@ export const updateProfile = async (req: Request, res: Response): Promise<Respon
     });
 
   } catch (error) {
-    console.error('Profile update error', error);
+  logger.error('Profile update error', error);
     res.status(500).json({
       success: false,
       message: 'Server error during profile update'
@@ -284,7 +285,7 @@ export const logout = async (req: Request, res: Response): Promise<Response | vo
     });
 
   } catch (error) {
-    console.error('Logout error', error);
+  logger.error('Logout error', error);
     res.status(500).json({
       success: false,
       message: 'Server error during logout'

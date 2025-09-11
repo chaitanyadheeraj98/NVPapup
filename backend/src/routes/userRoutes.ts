@@ -4,6 +4,7 @@ import { deleteUserAccount } from '../controllers/deleteUserController';
 import { getScorecard } from '../controllers/scoreCardController';
 import { authenticateToken } from '../middleware/auth';
 import User from '../models/User';
+import logger from '../utils/logger';
 
 const router = Router();
 
@@ -51,7 +52,7 @@ router.get('/match-progress', authenticateToken, async (req, res) => {
       matchProgress: dbUser.matchProgress
     });
   } catch (err) {
-    console.error(err);
+    logger.error(err);
     res.status(500).json({ message: 'Server error' });
   }
 });

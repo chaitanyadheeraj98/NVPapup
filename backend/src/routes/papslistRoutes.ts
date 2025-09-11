@@ -3,6 +3,7 @@ import { Router, Request, Response } from 'express';
 import PapsList from '../models/PapsList';
 import { authenticateToken } from '../middleware/auth';
 import { IUser } from '../models/User';
+import logger from '../utils/logger';
 
 // NOTE: auth.ts already augments Express' Request with `user?: IUser`.
 // Do NOT redefine a different shape here (like `{ id: string }`), or TS will complain.
@@ -24,7 +25,7 @@ router.get('/', async (req: Request, res: Response) => {
     const paps = await PapsList.find({ ownerUserId: userId }).sort({ updatedAt: -1 });
     return res.json({ data: paps });
   } catch (err) {
-    console.error('GET /api/papslist error', err);
+    logger.error('GET /api/papslist error', err);
     return res.status(500).json({ message: 'Failed to fetch paps' });
   }
 });
@@ -84,7 +85,7 @@ router.post('/', async (req: Request, res: Response) => {
 
     return res.status(200).json({ data: updated });
   } catch (err) {
-    console.error('POST /api/papslist error', err);
+    logger.error('POST /api/papslist error', err);
     return res.status(500).json({ message: 'Failed to add pap' });
   }
 });
@@ -107,7 +108,7 @@ router.delete('/:contactUserId', async (req: Request, res: Response) => {
     await PapsList.findOneAndDelete({ ownerUserId: userId, contactUserId: String(contactUserId) });
     return res.json({ ok: true });
   } catch (err) {
-    console.error('DELETE /api/papslist error', err);
+    logger.error('DELETE /api/papslist error', err);
     return res.status(500).json({ message: 'Failed to remove pap' });
   }
 });

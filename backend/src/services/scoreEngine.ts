@@ -21,6 +21,7 @@ import {
   Expression
 } from '../models/UserScorecard';
 import axios from 'axios';
+import logger from '../utils/logger';
 
 const GEMINI_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
@@ -701,7 +702,7 @@ Journal entry:
 
     return delta;
   } catch (err) {
-    console.error('extractSignalsAI failed, falling back to rule-based:', (err instanceof Error) ? err.message : err);
+    logger.error({ err, message: 'extractSignalsAI failed, falling back to rule-based' });
     return extractSignals(text);
   }
 }

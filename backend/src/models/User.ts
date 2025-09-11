@@ -2,6 +2,7 @@ import mongoose, { Document, Schema, Model } from 'mongoose';
 import bcrypt from 'bcrypt';
 import { extractPapcorns } from '../utils/papcornExtractor';
 import { MIN_AGE, MAX_AGE } from '../constants/ageLimits';
+import logger from '../utils/logger';
 
 // ----- Types -----
 export interface IWalletTxn {
@@ -220,7 +221,7 @@ UserSchema.statics.updatePapcornsFromJournal = async function (userId: string, j
     }
     return;
   } catch (err) {
-    console.error('updatePapcornsFromJournal error (non-fatal):', err);
+    logger.error('updatePapcornsFromJournal error (non-fatal):', err);
   }
 };
 

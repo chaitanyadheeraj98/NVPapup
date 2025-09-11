@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 import { getEmbedding, SBERT_MODEL_NAME } from '../utils/embedSbert';
+import logger from '../utils/logger';
 
 const EMBEDDING_MODEL = SBERT_MODEL_NAME;
 
@@ -10,7 +11,7 @@ async function embedText(text: string): Promise<number[]> {
   try {
     return await getEmbedding(text);
   } catch (e) {
-    console.error('[embed] error:', e);
+    logger.error('[embed] error:', e);
     return [];
   }
 }
@@ -26,7 +27,7 @@ export const getUserProfile = async (req: Request, res: Response) => {
     }
     res.json({ success: true, data: { user } });
   } catch (error) {
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -76,7 +77,7 @@ export const updateUserProfile = async (req: Request, res: Response) => {
 
     res.json({ success: true, data: { user } });
   } catch (error) {
-    console.error(error);
+    logger.error(error);
     res.status(500).json({ success: false, message: 'Server error' });
   }
 };

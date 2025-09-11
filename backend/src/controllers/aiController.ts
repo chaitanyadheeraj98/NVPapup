@@ -2,6 +2,7 @@ import { Request, Response } from 'express';
 import axios, { AxiosError } from 'axios';
 import { extractPapcorns } from '../utils/papcornExtractor';
 import User from '../models/User';
+import logger from '../utils/logger';
 
 const GEMINI_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
@@ -83,20 +84,16 @@ Always end with a gentle question or supportive follow-up. Always ask one questi
         typeof error.response?.data === 'string'
           ? error.response!.data.slice(0, 1000)
           : JSON.stringify(error.response?.data || {}).slice(0, 1000);
-      console.error(`${ASSISTANT_NAME} chat error:`, {
-        message: error.message,
-        status: error.response?.status,
-        bodySnippet: snippet
-      });
+  logger.error({ err: error, message: `${ASSISTANT_NAME} chat error`, status: error.response?.status, bodySnippet: snippet });
       const statusCode = error.response?.status ? 502 : 500;
       return res
         .status(statusCode)
         .json({ error: `${ASSISTANT_NAME} chat failed: provider unavailable.` });
     } else if (error instanceof Error) {
-      console.error(`${ASSISTANT_NAME} chat error:`, error.message);
+  logger.error({ err: error, message: `${ASSISTANT_NAME} chat error` });
       return res.status(500).json({ error: `${ASSISTANT_NAME} chat failed.` });
     } else {
-      console.error(`${ASSISTANT_NAME} chat error:`, error);
+  logger.error({ err: error, message: `${ASSISTANT_NAME} chat error` });
       return res.status(500).json({ error: `${ASSISTANT_NAME} chat failed.` });
     }
   }
@@ -180,13 +177,13 @@ Avoid mentioning the names ${name} and ${ASSISTANT_NAME}.`
           }
 
           await User.findByIdAndUpdate(req.user.id, { bio: finalBio });
-          console.log(`Updated bio for user ${req.user.id}`);
+          logger.info(`Updated bio for user ${req.user.id}`);
         } catch (dbError) {
-          console.error('Failed to update user bio:', dbError);
+          logger.error('Failed to update user bio:', dbError);
         }
       } else {
         // Auto-bio disabled: do not persist. Log at debug level.
-        console.debug(`Auto-bio disabled for user ${req.user.id}; skipping DB update.`);
+        logger.debug(`Auto-bio disabled for user ${req.user.id}; skipping DB update.`);
       }
     }
 
@@ -216,19 +213,18 @@ Avoid mentioning the names ${name} and ${ASSISTANT_NAME}.`
         typeof error.response?.data === 'string'
           ? error.response!.data.slice(0, 1000)
           : JSON.stringify(error.response?.data || {}).slice(0, 1000);
-      console.error(`${ASSISTANT_NAME} summarization error:`, {
-        message: error.message,
-        status: error.response?.status,
-        bodySnippet: snippet
-      });
+  logger.error(
+    { err: error, status: (error as AxiosError)?.response?.status, bodySnippet: snippet },
+    `${ASSISTANT_NAME} summarization error`
+  );
       return res
         .status(error.response?.status ? 502 : 500)
         .json({ error: `${ASSISTANT_NAME} summarization failed: provider unavailable.` });
     } else if (error instanceof Error) {
-      console.error(`${ASSISTANT_NAME} summarization error:`, error.message);
+  logger.error({ err: error }, `${ASSISTANT_NAME} summarization error`);
       return res.status(500).json({ error: `${ASSISTANT_NAME} summarization failed.` });
     } else {
-      console.error(`${ASSISTANT_NAME} summarization error:`, error);
+  logger.error({ err: error }, `${ASSISTANT_NAME} summarization error`);
       return res.status(500).json({ error: `${ASSISTANT_NAME} summarization failed.` });
     }
   }

@@ -3,6 +3,7 @@ import Poll from '../models/Poll';
 import PollVote from '../models/PollVote';
 import crypto from 'crypto';
 import { io } from '../server'; // Add this import
+import logger from '../utils/logger';
 
 // Helper for HMAC voteKey
 function getVoteKey(userId: string, pollId: string) {
@@ -114,7 +115,7 @@ export const votePoll = async (req: Request, res: Response) => {
       }
     });
   } catch (err) {
-    console.error('votePoll error:', err);
+    logger.error({ message: 'votePoll error', err });
     res.status(500).json({ error: 'Failed to vote.' });
   }
 };

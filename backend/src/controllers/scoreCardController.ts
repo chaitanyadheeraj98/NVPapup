@@ -23,6 +23,7 @@ import {
   applyDeltas,
   createDefaultScorecard
 } from '../services/scoreEngine';
+import logger from '../utils/logger';
 
 /**
  * Derive scorecard signals from journal content and upsert to database
@@ -33,30 +34,30 @@ export async function deriveFromJournalAndUpsert(
 ): Promise<void> {
   try {
     if (!reqUserId || !journalId) {
-      console.error('Invalid params for scorecard update', { reqUserId: !!reqUserId, journalId: !!journalId });
+  logger.error({ message: 'Invalid params for scorecard update', reqUserId: !!reqUserId, journalId: !!journalId });
       return;
     }
 
     if (!mongoose.Types.ObjectId.isValid(reqUserId) || !mongoose.Types.ObjectId.isValid(journalId)) {
-      console.error('Invalid ObjectIds for scorecard update', { validUserId: mongoose.Types.ObjectId.isValid(reqUserId), validJournalId: mongoose.Types.ObjectId.isValid(journalId) });
+  logger.error({ message: 'Invalid ObjectIds for scorecard update', validUserId: mongoose.Types.ObjectId.isValid(reqUserId), validJournalId: mongoose.Types.ObjectId.isValid(journalId) });
       return;
     }
 
     const journal = await Journal.findById(journalId);
     if (!journal) {
-      console.error('Journal not found for scorecard update', { journalId });
+  logger.error({ message: 'Journal not found for scorecard update', journalId });
       return;
     }
 
     // Ensure the journal belongs to the user
     const journalUserId = journal.userId?.toString?.() ?? String(journal.userId);
     if (journalUserId !== reqUserId) {
-      console.error('User ID mismatch in scorecard update', { journalUserId, reqUserId });
+  logger.error({ message: 'User ID mismatch in scorecard update', journalUserId, reqUserId });
       return;
     }
 
     const journalText = journal.content || '';
-    console.log(`Extracting signals from journal (ID: ${journalId}) length=${String(journalText.length)}`);
+  logger.info({ message: 'Extracting signals from journal', journalId, length: String(journalText.length) });
 
     const useAI = process.env.USE_AI_SCORE_ENGINE === 'true';
     let signals: Partial<Record<string, unknown>> = {};
@@ -64,7 +65,7 @@ export async function deriveFromJournalAndUpsert(
       try {
         signals = await extractSignalsAI(journalText);
       } catch (err) {
-        console.error('AI extractor failed, falling back to rule-based:', err);
+  logger.error({ message: 'AI extractor failed, falling back to rule-based', err });
         signals = extractSignals(journalText);
       }
     } else {
@@ -76,7 +77,7 @@ export async function deriveFromJournalAndUpsert(
     let userScorecard = await UserScorecard.findOne({ user_id: userObjectId });
 
     if (!userScorecard) {
-      console.log(`Creating new scorecard for user ${reqUserId}`);
+  logger.info({ message: `Creating new scorecard for user`, userId: reqUserId });
       userScorecard = new UserScorecard({
         user_id: userObjectId,
         scorecard: createDefaultScorecard(),
@@ -99,9 +100,9 @@ export async function deriveFromJournalAndUpsert(
     userScorecard.provenance.model_version = useAI ? 'ai-v1' : 'rule-v1';
 
     await userScorecard.save();
-    console.info(`Scorecard updated for user ${reqUserId} entry=${userScorecard.provenance.entry_count}`);
+  logger.info({ message: 'Scorecard updated for user', userId: reqUserId, entry: userScorecard.provenance.entry_count });
   } catch (error) {
-    console.error('Error updating scorecard:', error);
+  logger.error({ message: 'Error updating scorecard', err: error });
     // fire-and-forget: no throw
   }
 }
@@ -123,7 +124,7 @@ export const recomputeScorecard = async (req: Request, res: Response): Promise<R
     await deriveFromJournalAndUpsert(userId, journalId);
     return res.json({ success: true, message: 'Scorecard recomputation triggered' });
   } catch (error) {
-    console.error('recomputeScorecard error:', error);
+  logger.error({ message: 'recomputeScorecard error', err: error });
     return res.status(500).json({ success: false, message: 'Server error during recompute' });
   }
 };
@@ -146,7 +147,7 @@ export const getScorecard = async (req: Request, res: Response) => {
 
     return res.json({ success: true, data: { scorecard: userScorecard.scorecard, provenance: userScorecard.provenance, createdAt: userScorecard.createdAt, updatedAt: userScorecard.updatedAt } });
   } catch (error) {
-    console.error('getScorecard error:', error);
+  logger.error({ message: 'getScorecard error', err: error });
     return res.status(500).json({ success: false, message: 'Server error' });
   }
 };
@@ -156,7 +157,7 @@ async function isAdminUser(userId: string): Promise<boolean> {
     const adminUsers = process.env.ADMIN_USERS?.split(',') || [];
     return adminUsers.includes(userId);
   } catch (error) {
-    console.error('isAdminUser error:', error);
+  logger.error({ message: 'isAdminUser error', err: error });
     return false;
   }
 }
