@@ -12,7 +12,8 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
 // import { GoogleGenAI } from '@google/genai'; // legacy (commented for future)
-import { getEmbedding, SBERT_MODEL_NAME } from '../utils/embedSbert';
+import { SBERT_MODEL_NAME } from '../utils/embedSbert';
+import { getVec } from '../services/embeddingService';
 import {
   clamp01,
   normalizeTags,
@@ -42,11 +43,6 @@ const DEBUG_EMB = process.env.DEBUG_EMB === '1'; // ensure OFF in prod
 const ACTIVE_DAYS_WINDOW = Number(process.env.MATCH_ACTIVE_DAYS ?? 60);
 const PAGE_LIMIT_DEFAULT = Number(process.env.MATCH_PAGE_LIMIT ?? 50);
 const PAGE_LIMIT_MAX = Number(process.env.MATCH_PAGE_LIMIT_MAX ?? 200);
-
-// hard cap concurrency for on-the-fly embeddings (avoid CPU spikes)
-const EMBED_CONCURRENCY = Number(process.env.MATCH_EMBED_CONCURRENCY ?? 3);
-// const EMBED_TIMEOUT_MS = Number(process.env.MATCH_EMBED_TIMEOUT_MS ?? 6000); // legacy
-// const EMBED_RETRIES = Number(process.env.MATCH_EMBED_RETRIES ?? 1); // legacy
 
 // weights can be overridden by env for quick tuning / A/B
 const W = {
@@ -102,74 +98,10 @@ interface UserCandidate {
   topics?: string[];
 }
 
-// ---------------------- Embedding LRU Cache ----------------------
+// --------------------------- Utilities --------------------------------
 
-// simple process-wide LRU
-type Vec = number[];
-type LRUEntry = { key: string; vec: Vec };
-const LRU_CAP = Number(process.env.MATCH_EMBED_LRU_CAP ?? 1500);
-const embedLRU: Map<string, LRUEntry> = new Map();
 
-function lruGet(key: string): Vec | undefined {
-  const hit = embedLRU.get(key);
-  if (!hit) return;
-  // refresh recency
-  embedLRU.delete(key);
-  embedLRU.set(key, hit);
-  return hit.vec;
-}
-function lruSet(key: string, vec: Vec) {
-  if (embedLRU.has(key)) embedLRU.delete(key);
-  embedLRU.set(key, { key, vec });
-  if (embedLRU.size > LRU_CAP) {
-    // evict oldest
-    const firstKey = embedLRU.keys().next().value as string | undefined;
-    if (firstKey) embedLRU.delete(firstKey);
-  }
-}
-
-const keyOf = (s: string) => (s ? s : '__EMPTY__');
-
-class PromiseQueue {
-  private active = 0;
-  private readonly limit: number;
-  private readonly q: Array<() => void> = [];
-  constructor(limit: number) {
-    this.limit = Math.max(1, limit);
-  }
-  async run<T>(fn: () => Promise<T>): Promise<T> {
-    if (this.active >= this.limit) {
-      await new Promise<void>((resolve) => this.q.push(resolve));
-    }
-    this.active++;
-    try {
-      const out = await fn();
-      return out;
-    } finally {
-      this.active--;
-      const next = this.q.shift();
-      if (next) next();
-    }
-  }
-}
-const embedQueue = new PromiseQueue(EMBED_CONCURRENCY);
-
-// ------------------------- getVec (uses SBERT util) -------------------------
-
-async function getVec(text: string): Promise<Vec> {
-  const s = clampForEmbedding(String(text || ''));
-  const k = keyOf(s);
-  const had = lruGet(k);
-  if (had) return had;
-  // use SBERT embedding util via embedQueue to control concurrency
-  const vec = await embedQueue.run(() => getEmbedding(s));
-  // cache even negatives to avoid hammering on same input during outages
-  lruSet(k, vec.length ? vec : []);
-  if (DEBUG_EMB && vec.length) {
-    console.log('[emb] ok:', EMBEDDING_MODEL, 'len:', vec.length, 'text~', redact(s));
-  }
-  return vec;
-}
+const clampForEmbeddingLocal = clampForEmbedding; // alias to keep intent clear if needed
 
 // ------------------------ Inline DEBUG probes -------------------------
 
@@ -267,7 +199,7 @@ export const getMatches = async (req: Request, res: Response) => {
 
     // ------------------ Prepare texts/embeddings --------------------
 
-    const myText = clampForEmbedding(selectUserText(me));
+    const myText = clampForEmbeddingLocal(selectUserText(me));
     const myTags = selectUserTags(me);
 
     // Prefer stored aggregate embedding if present AND matches model/dim AND has data
@@ -278,7 +210,7 @@ export const getMatches = async (req: Request, res: Response) => {
       typeof me.embeddingModel === 'string' &&
       me.embeddingModel === EMBEDDING_MODEL;
 
-    // Use stored embedding when compatible otherwise compute SBERT embedding
+    // Use stored embedding when compatible otherwise compute SBERT embedding via shared service
     const myBioVec = haveStoredMe ? (me.embedding as number[]) : await getVec(myText);
     const myTagVec = myTags.length ? await getVec(joinTagsForEmbedding(myTags)) : [];
 
@@ -310,7 +242,7 @@ export const getMatches = async (req: Request, res: Response) => {
             u.embeddingModel === EMBEDDING_MODEL &&
             (!haveStoredMe || u.embeddingDim === (me.embeddingDim as number));
 
-          const candText = clampForEmbedding(selectUserText(u));
+          const candText = clampForEmbeddingLocal(selectUserText(u));
           const candTagsJoined = joinTagsForEmbedding(selectUserTags(u));
 
           const candBioVec = candStoredOK
