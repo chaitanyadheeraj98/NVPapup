@@ -14,6 +14,7 @@ import User from '../models/User';
 // import { GoogleGenAI } from '@google/genai'; // legacy (commented for future)
 import { SBERT_MODEL_NAME } from '../utils/embedSbert';
 import { getVec } from '../services/embeddingService';
+import { MATCH_WEIGHTS as W, MATCH_BLEND } from '../config/matchmakingConfig';
 import {
   clamp01,
   normalizeTags,
@@ -41,23 +42,12 @@ import logger from '../utils/logger';
 // const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; // legacy (commented)
 const EMBEDDING_MODEL = SBERT_MODEL_NAME;
 const DEBUG_EMB = process.env.DEBUG_EMB === '1'; // ensure OFF in prod
-const ACTIVE_DAYS_WINDOW = Number(process.env.MATCH_ACTIVE_DAYS ?? 60);
-const PAGE_LIMIT_DEFAULT = Number(process.env.MATCH_PAGE_LIMIT ?? 50);
-const PAGE_LIMIT_MAX = Number(process.env.MATCH_PAGE_LIMIT_MAX ?? 200);
-
-// weights can be overridden by env for quick tuning / A/B
-const W = {
-  simE: Number(process.env.W_SIM_E ?? 0.45),
-  simBig5: Number(process.env.W_SIM_BIG5 ?? 0.30),
-  compBig5: Number(process.env.W_COMP_BIG5 ?? 0.10),
-  attachAdj: Number(process.env.W_ATTACH ?? 0.07),
-  freshness: Number(process.env.W_FRESH ?? 0.05),
-  quality: Number(process.env.W_QUALITY ?? 0.03),
-  diversityPenalty: Number(process.env.W_DIVERSITY ?? 0.10),
-};
-
-// if embeddings are unavailable, degrade to traits/attachment/freshness/quality
-const ALLOW_EMBEDDING_DEGRADE = process.env.MATCH_EMBED_DEGRADE !== '0';
+const {
+  activeDaysWindow: ACTIVE_DAYS_WINDOW,
+  pageLimitDefault: PAGE_LIMIT_DEFAULT,
+  pageLimitMax: PAGE_LIMIT_MAX,
+  allowEmbeddingDegrade: ALLOW_EMBEDDING_DEGRADE,
+} = MATCH_BLEND;
 
 // --------------------------- Types ------------------------------------
 

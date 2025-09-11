@@ -179,6 +179,28 @@ NVPapup/
 
 ---
 
+## ⚙️ Matchmaking Configuration
+
+Match scoring uses configurable weights and limits. Override the following environment variables to tune behaviour:
+
+| Variable | Default | Range | Description |
+|----------|---------|-------|-------------|
+| `W_SIM_E` | `0.45` | `0-1` | Embedding similarity weight |
+| `W_SIM_BIG5` | `0.30` | `0-1` | Big Five similarity weight |
+| `W_COMP_BIG5` | `0.10` | `0-1` | Big Five complementarity weight |
+| `W_ATTACH` | `0.07` | `0-1` | Attachment adjustment weight |
+| `W_FRESH` | `0.05` | `0-1` | Recency/freshness weight |
+| `W_QUALITY` | `0.03` | `0-1` | Quality score weight |
+| `W_DIVERSITY` | `0.10` | `0-1` | Diversity penalty weight |
+| `MATCH_ACTIVE_DAYS` | `60` | `>=1` days | Users active within this many days are considered |
+| `MATCH_PAGE_LIMIT` | `50` | `1-200` | Default results per page |
+| `MATCH_PAGE_LIMIT_MAX` | `200` | `1-200` | Maximum results per page |
+| `MATCH_EMBED_DEGRADE` | `1` | `0 or 1` | Allow scoring without embeddings (`0` disables) |
+
+Defaults are chosen for balanced suggestions; adjust cautiously to experiment.
+
+---
+
 ## 💬 Real-Time Chat
 
 - Socket.IO for instant messaging between matched users ("Paps").
