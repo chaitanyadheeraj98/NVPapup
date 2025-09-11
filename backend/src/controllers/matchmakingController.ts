@@ -359,9 +359,11 @@ async function debugEmbeddingProbes() {
   if (!DEBUG_EMB) return;
     try {
     logger.info({ message: '----- [emb DEBUG] model', model: EMBEDDING_MODEL });
-    const v1 = await getVec('I love ice cream.');
-    const v2 = await getVec('Ice cream is my favorite dessert.');
-    const v3 = await getVec('The car needs a new engine.');
+    const [v1, v2, v3] = await Promise.all([
+      getVec('I love ice cream.'),
+      getVec('Ice cream is my favorite dessert.'),
+      getVec('The car needs a new engine.'),
+    ]);
     logger.info({ message: '[emb DEBUG] lens', lens: [v1.length, v2.length, v3.length] });
     const s12 = cosineSimilarity(v1, v2);
     const s13 = cosineSimilarity(v1, v3);
