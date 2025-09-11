@@ -1,6 +1,6 @@
 // src/controllers/matchmakingController.ts
 // Robust + fluid matchmaking controller (v2)
-// - Google GenAI embeddings via @google/genai with timeouts/retries
+// - SBERT embeddings via @xenova/transformers
 // - Hybrid scoring: Embeddings + Big Five + Attachment + Freshness/Quality − Diversity
 // - Scalable DB filtering + pagination
 // - Process LRU for embeddings (avoid re-embedding hot texts)
@@ -11,12 +11,13 @@
 
 import { Request, Response } from 'express';
 import User from '../models/User';
-import { GoogleGenAI } from '@google/genai';
+// import { GoogleGenAI } from '@google/genai'; // legacy (commented for future)
+import { getEmbedding, SBERT_MODEL_NAME } from '../utils/embedSbert';
 
 // ----------------------------- Config ---------------------------------
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'models/embedding-001';
+// const GEMINI_API_KEY = process.env.GEMINI_API_KEY || ''; // legacy (commented)
+const EMBEDDING_MODEL = SBERT_MODEL_NAME;
 const DEBUG_EMB = process.env.DEBUG_EMB === '1'; // ensure OFF in prod
 const MIN_BIO_LEN = 12;
 const MAX_EMBED_TEXT = 1500;
@@ -24,12 +25,10 @@ const ACTIVE_DAYS_WINDOW = Number(process.env.MATCH_ACTIVE_DAYS ?? 60);
 const PAGE_LIMIT_DEFAULT = Number(process.env.MATCH_PAGE_LIMIT ?? 50);
 const PAGE_LIMIT_MAX = Number(process.env.MATCH_PAGE_LIMIT_MAX ?? 200);
 
-// hard cap concurrency for on-the-fly embeddings (avoid rate spikes)
+// hard cap concurrency for on-the-fly embeddings (avoid CPU spikes)
 const EMBED_CONCURRENCY = Number(process.env.MATCH_EMBED_CONCURRENCY ?? 3);
-// embed HTTP timeout (ms)
-const EMBED_TIMEOUT_MS = Number(process.env.MATCH_EMBED_TIMEOUT_MS ?? 6000);
-// simple retry attempts for embedding
-const EMBED_RETRIES = Number(process.env.MATCH_EMBED_RETRIES ?? 1);
+// const EMBED_TIMEOUT_MS = Number(process.env.MATCH_EMBED_TIMEOUT_MS ?? 6000); // legacy
+// const EMBED_RETRIES = Number(process.env.MATCH_EMBED_RETRIES ?? 1); // legacy
 
 // weights can be overridden by env for quick tuning / A/B
 const W = {
@@ -261,9 +260,7 @@ function buildExplanation(myTags: string[], candTags: string[], myTraits?: Trait
   return reasons.slice(0, 3);
 }
 
-// ---------------------- GenAI Client + LRU Cache ----------------------
-
-const genAI = new GoogleGenAI({ apiKey: GEMINI_API_KEY });
+// ---------------------- Embedding LRU Cache ----------------------
 
 // simple process-wide LRU
 type Vec = number[];
@@ -291,8 +288,6 @@ function lruSet(key: string, vec: Vec) {
 
 const keyOf = (s: string) => (s ? s : '__EMPTY__');
 
-// --------------------- Promise Queue (no busy-wait) --------------------
-
 class PromiseQueue {
   private active = 0;
   private readonly limit: number;
@@ -317,86 +312,20 @@ class PromiseQueue {
 }
 const embedQueue = new PromiseQueue(EMBED_CONCURRENCY);
 
-// robust embed call with timeout + minimal retries
-async function embedOneRaw(contentsPayload: unknown): Promise<Vec> {
-  const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
-  const timer = setTimeout(() => ctrl?.abort(), EMBED_TIMEOUT_MS);
-  try {
-    // Try "contents" (role/parts) shape
-    const resp = await genAI.models.embedContent({
-      model: EMBEDDING_MODEL,
-      contents: contentsPayload as { role: string; parts: { text: string }[] }[],
-      ...(ctrl ? { signal: ctrl.signal } : {}),
-    });
-    clearTimeout(timer);
-    const vec =
-      Array.isArray(resp?.embeddings) && Array.isArray(resp.embeddings[0]?.values)
-        ? (resp.embeddings[0].values as number[])
-        : [];
-    return vec;
-  } catch {
-    clearTimeout(timer);
-    // Fallback: try plain string (some SDK versions allow string content)
-    try {
-      const ctrl2 = typeof AbortController !== 'undefined' ? new AbortController() : undefined;
-      const timer2 = setTimeout(() => ctrl2?.abort(), EMBED_TIMEOUT_MS);
-      const resp2 = await genAI.models.embedContent({
-        model: EMBEDDING_MODEL,
-        contents: typeof contentsPayload === 'string' ? contentsPayload : JSON.stringify(contentsPayload),
-        ...(ctrl2 ? { signal: ctrl2.signal } : {}),
-      } as {
-        model: string;
-        contents: string;
-        signal?: AbortSignal;
-      });
-      clearTimeout(timer2);
-      const vec2 =
-        Array.isArray(resp2?.embeddings) && Array.isArray(resp2.embeddings[0]?.values)
-          ? (resp2.embeddings[0].values as number[])
-          : [];
-      return vec2;
-    } catch (e2) {
-      if (DEBUG_EMB) {
-        const msg = typeof e2 === 'object' && e2 !== null && 'message' in e2 ? (e2 as { message: unknown }).message : e2;
-        console.warn('[emb] both shapes failed:', msg);
-      }
-      return [];
-    }
-  }
-}
-
-async function embedOne(text: string): Promise<Vec> {
-  if (!text) return [];
-  if (!GEMINI_API_KEY) return [];
-
-  // Preferred payload shape with role/parts
-  const contents = [
-    {
-      role: 'user',
-      parts: [{ text }],
-    },
-  ];
-
-  for (let attempt = 0; attempt <= EMBED_RETRIES; attempt++) {
-    const vec = await embedQueue.run(() => embedOneRaw(contents));
-    if (vec.length) {
-      if (DEBUG_EMB) console.log('[emb] ok:', EMBEDDING_MODEL, 'len:', vec.length, 'text~', redact(text));
-      return vec;
-    }
-    if (DEBUG_EMB) console.warn('[emb] empty vec attempt', attempt + 1, 'text~', redact(text));
-    if (attempt < EMBED_RETRIES) await new Promise((r) => setTimeout(r, 100 + attempt * 200));
-  }
-  return [];
-}
+// ------------------------- getVec (uses SBERT util) -------------------------
 
 async function getVec(text: string): Promise<Vec> {
   const s = clampForEmbedding(String(text || ''));
   const k = keyOf(s);
   const had = lruGet(k);
   if (had) return had;
-  const vec = await embedOne(s);
+  // use SBERT embedding util via embedQueue to control concurrency
+  const vec = await embedQueue.run(() => getEmbedding(s));
   // cache even negatives to avoid hammering on same input during outages
   lruSet(k, vec.length ? vec : []);
+  if (DEBUG_EMB && vec.length) {
+    console.log('[emb] ok:', EMBEDDING_MODEL, 'len:', vec.length, 'text~', redact(s));
+  }
   return vec;
 }
 
@@ -507,8 +436,9 @@ export const getMatches = async (req: Request, res: Response) => {
       typeof me.embeddingModel === 'string' &&
       me.embeddingModel === EMBEDDING_MODEL;
 
-    const myBioVec = haveStoredMe ? (me.embedding as number[]) : GEMINI_API_KEY ? await getVec(myText) : [];
-    const myTagVec = myTags.length && GEMINI_API_KEY ? await getVec(joinTagsForEmbedding(myTags)) : [];
+    // Use stored embedding when compatible otherwise compute SBERT embedding
+    const myBioVec = haveStoredMe ? (me.embedding as number[]) : await getVec(myText);
+    const myTagVec = myTags.length ? await getVec(joinTagsForEmbedding(myTags)) : [];
 
     const embeddingUsable = myBioVec.length > 0;
 
@@ -543,11 +473,11 @@ export const getMatches = async (req: Request, res: Response) => {
 
           const candBioVec = candStoredOK
             ? (u.embedding as number[])
-            : embeddingUsable && GEMINI_API_KEY
+            : embeddingUsable
             ? await getVec(candText)
             : [];
 
-          const candTagVec = embeddingUsable && GEMINI_API_KEY ? await getVec(candTagsJoined) : [];
+          const candTagVec = embeddingUsable ? await getVec(candTagsJoined) : [];
 
           if (DEBUG_EMB && i < 2) {
             console.log(
@@ -678,7 +608,8 @@ export const getMatches = async (req: Request, res: Response) => {
           };
         } catch (e) {
           if (DEBUG_EMB) {
-            const errMsg = typeof e === 'object' && e !== null && 'message' in e ? (e as { message?: unknown }).message : String(e);
+            const errMsg =
+              typeof e === 'object' && e !== null && 'message' in e ? (e as { message?: unknown }).message : String(e);
             console.warn(`[matchmaking] candidate ${String(u._id)} error:`, errMsg);
           }
           return null;

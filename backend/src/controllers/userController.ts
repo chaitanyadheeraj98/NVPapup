@@ -1,25 +1,14 @@
 import { Request, Response } from 'express';
 import User from '../models/User';
-import { GoogleGenAI } from '@google/genai';
+import { getEmbedding, SBERT_MODEL_NAME } from '../utils/embedSbert';
 
-// Init GenAI
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
-const EMBEDDING_MODEL = process.env.GEMINI_EMBEDDING_MODEL || 'models/embedding-001';
-const genAI = GEMINI_API_KEY ? new GoogleGenAI({ apiKey: GEMINI_API_KEY }) : null;
+const EMBEDDING_MODEL = SBERT_MODEL_NAME;
 
 // Utility to compute normalized embedding
 async function embedText(text: string): Promise<number[]> {
-  if (!genAI || !text) return [];
+  if (!text) return [];
   try {
-    const resp = await genAI.models.embedContent({
-      model: EMBEDDING_MODEL,
-      contents: [{ role: 'user', parts: [{ text }] }]
-    });
-    const vec = Array.isArray(resp?.embeddings) ? resp.embeddings[0]?.values as number[] : [];
-    if (!vec?.length) return [];
-    // normalize
-    const n = Math.sqrt(vec.reduce((s, x) => s + x * x, 0));
-    return n ? vec.map((x) => x / n) : vec;
+    return await getEmbedding(text);
   } catch (e) {
     console.error('[embed] error:', e);
     return [];
@@ -67,7 +56,7 @@ export const updateUserProfile = async (req: Request, res: Response) => {
     }
 
     // If bio or interests updated, recompute embedding
-    if ((updateFields.bio || updateFields.interests) && GEMINI_API_KEY) {
+    if (updateFields.bio || updateFields.interests) {
       const text = [updateFields.bio, (updateFields.interests || []).join(', ')].join(' ').trim();
       if (text.length > 0) {
         const vec = await embedText(text);
