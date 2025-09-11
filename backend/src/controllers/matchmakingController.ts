@@ -194,13 +194,12 @@ export async function scoreCandidate(
     const candText = clampForEmbeddingLocal(selectUserText(u));
     const candTagsJoined = joinTagsForEmbedding(selectUserTags(u));
 
-    const candBioVec = candStoredOK
-      ? (u.embedding as number[])
-      : embeddingUsable
-      ? await getVec(candText)
-      : [];
-
-    const candTagVec = embeddingUsable ? await getVec(candTagsJoined) : [];
+    const [candBioVec, candTagVec] = embeddingUsable
+      ? await Promise.all([
+          candStoredOK ? (u.embedding as number[]) : getVec(candText),
+          getVec(candTagsJoined),
+        ])
+      : [candStoredOK ? (u.embedding as number[]) : [], []];
 
     if (DEBUG_EMB && index < 2) {
       logger.info({
