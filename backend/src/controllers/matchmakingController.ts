@@ -274,7 +274,8 @@ export async function scoreCandidate(
     }
 
     const candInterests = normalizeTags(u.interests);
-    const mutualInterests = [...new Set(myInterests.filter((i) => candInterests.includes(i)))].slice(0, 8);
+    const candSet = new Set(candInterests);
+    const mutualInterests = myInterests.filter((i) => candSet.has(i)).slice(0, 8);
 
     const avatarRaw = String(u.avatar || '').trim();
     let avatarUrl = avatarRaw;
