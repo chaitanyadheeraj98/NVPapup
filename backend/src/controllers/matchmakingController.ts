@@ -103,6 +103,261 @@ interface UserCandidate {
 
 const clampForEmbeddingLocal = clampForEmbedding; // alias to keep intent clear if needed
 
+// --------------------------- Helpers -----------------------------------
+
+/**
+ * Build a MongoDB filter object to query potential match candidates.
+ * Applies basic constraints such as gender, activity window and optional
+ * exclusion lists.
+ */
+export function buildCandidateFilter(
+  currentUserId: string | object,
+  desiredGender: string,
+  activeCutoff: Date,
+  excludeIds: string[] = []
+): Record<string, unknown> {
+  const filter: Record<string, unknown> = {
+    _id: { $ne: currentUserId },
+    gender: new RegExp(`^${desiredGender}$`, 'i'),
+    lastActive: { $gte: activeCutoff },
+  };
+
+  if (excludeIds.length) {
+    filter._id = { ...(filter._id as object), $nin: excludeIds };
+  }
+
+  return filter;
+}
+
+interface MatchComponents {
+  simE: number;
+  simBig5: number;
+  compBig5: number;
+  attachAdj: number;
+  freshness: number;
+  quality: number;
+  diversityPenalty: number;
+}
+
+interface CandidateMatch {
+  id: string;
+  name: string;
+  avatar: string;
+  bio: string;
+  interests: unknown[];
+  recentMoods: Mood[];
+  journalCount: number;
+  matchPercentage: number;
+  score: number;
+  components: MatchComponents;
+  isOnline: boolean;
+  location: string;
+  joinedDate: string | null;
+  lastActive: string | Date | null;
+  mutualInterests: string[];
+  gender: string | null;
+  reasons: string[];
+}
+
+interface ScoreCandidateOptions {
+  index: number;
+  me: UserCandidate;
+  myBioVec: number[];
+  myTagVec: number[];
+  myTraits?: Traits;
+  myInterests: string[];
+  embeddingUsable: boolean;
+  haveStoredMe: boolean;
+  frontendBase: string;
+}
+
+/**
+ * Compute the match score for a single candidate user.
+ * Returns null if scoring fails to keep pipeline robust.
+ */
+export async function scoreCandidate(
+  u: UserCandidate,
+  {
+    index,
+    me,
+    myBioVec,
+    myTagVec,
+    myTraits,
+    myInterests,
+    embeddingUsable,
+    haveStoredMe,
+    frontendBase,
+  }: ScoreCandidateOptions
+): Promise<CandidateMatch | null> {
+  try {
+    const id = String(u._id);
+
+    const candStoredOK =
+      Array.isArray(u.embedding) &&
+      u.embedding.length > 0 &&
+      Number.isFinite(u.embeddingDim) &&
+      typeof u.embeddingModel === 'string' &&
+      u.embeddingModel === EMBEDDING_MODEL &&
+      (!haveStoredMe || u.embeddingDim === (me.embeddingDim as number));
+
+    const candText = clampForEmbeddingLocal(selectUserText(u));
+    const candTagsJoined = joinTagsForEmbedding(selectUserTags(u));
+
+    const candBioVec = candStoredOK
+      ? (u.embedding as number[])
+      : embeddingUsable
+      ? await getVec(candText)
+      : [];
+
+    const candTagVec = embeddingUsable ? await getVec(candTagsJoined) : [];
+
+    if (DEBUG_EMB && index < 2) {
+      console.log(
+        `[emb DEBUG] cand ${id} bioLen=${candBioVec.length} tagLen=${candTagVec.length} text~ ${redact(candText)}`
+      );
+    }
+
+    const bioSim =
+      embeddingUsable && candBioVec.length && candBioVec.length === myBioVec.length
+        ? cosineSimilarity(myBioVec, candBioVec)
+        : 0;
+
+    const tagSim =
+      embeddingUsable &&
+      candTagVec.length &&
+      myTagVec.length &&
+      candTagVec.length === myTagVec.length
+        ? cosineSimilarity(myTagVec, candTagVec)
+        : 0;
+
+    const simE = clamp01(0.8 * bioSim + 0.2 * tagSim);
+
+    const candTraits = u.traits;
+    const sBig5 = simBigFive(myTraits, candTraits);
+    const sComp = compBigFive(myTraits, candTraits);
+
+    const aAdj = attachmentAdjustment(me.attachment, u.attachment);
+
+    const fresh = freshnessScore(u.lastActive);
+    const qual = qualityScore(u.qualityScore);
+
+    const divPenalty = diversityPenalty(u.exposure);
+
+    let score: number;
+    if (!embeddingUsable) {
+      const posWeights = {
+        simBig5: W.simBig5,
+        compBig5: W.compBig5,
+        attachAdj: W.attachAdj,
+        freshness: W.freshness,
+        quality: W.quality,
+      };
+      const posSum =
+        posWeights.simBig5 +
+        posWeights.compBig5 +
+        posWeights.attachAdj +
+        posWeights.freshness +
+        posWeights.quality;
+      const norm = posSum > 0 ? 1 / posSum : 1;
+      const posScore =
+        norm *
+        (posWeights.simBig5 * sBig5 +
+          posWeights.compBig5 * sComp +
+          posWeights.attachAdj * aAdj +
+          posWeights.freshness * fresh +
+          posWeights.quality * qual);
+      const penalty = Math.min(0.25, W.diversityPenalty) * divPenalty;
+      score = posScore - penalty;
+    } else {
+      score =
+        W.simE * simE +
+        W.simBig5 * sBig5 +
+        W.compBig5 * sComp +
+        W.attachAdj * aAdj +
+        W.freshness * fresh +
+        W.quality * qual -
+        W.diversityPenalty * divPenalty;
+    }
+
+    const candInterests = normalizeTags(u.interests);
+    const mutualInterests = [...new Set(myInterests.filter((i) => candInterests.includes(i)))].slice(0, 8);
+
+    const avatarRaw = String(u.avatar || '').trim();
+    let avatarUrl = avatarRaw;
+    if (!avatarRaw.startsWith('http') && !avatarRaw.startsWith('data:')) {
+      const clean = avatarRaw.replace(/^\/+/, '');
+      const pathPart = clean ? (clean.startsWith('avatars/') ? clean : `avatars/${clean}`) : 'avatars/default.svg';
+      avatarUrl = frontendBase ? `${frontendBase}/${pathPart}` : '';
+    }
+    if (!avatarUrl) {
+      const name = encodeURIComponent(u.name || 'User');
+      avatarUrl = `https://ui-avatars.com/api/?name=${name}`;
+    }
+
+    const matchPercentage = Math.max(0, Math.min(100, Math.round(clamp01(score) * 100)));
+
+    const reasons = buildExplanation(myInterests, candInterests, myTraits, candTraits);
+
+    return {
+      id,
+      name: u.name || '',
+      avatar: avatarUrl,
+      bio: u.bio || '',
+      interests: Array.isArray(u.interests) ? u.interests : [],
+      recentMoods: Array.isArray(u.recentMoods) ? u.recentMoods.slice(0, 3) : [],
+      journalCount: typeof u.journalCount === 'number' ? u.journalCount : 0,
+
+      matchPercentage,
+      score: clamp01(score),
+      components: {
+        simE,
+        simBig5: sBig5,
+        compBig5: sComp,
+        attachAdj: aAdj,
+        freshness: fresh,
+        quality: qual,
+        diversityPenalty: divPenalty,
+      },
+
+      isOnline: !!u.isOnline,
+      location: u.location || '',
+      joinedDate: u.joinDate ? new Date(u.joinDate).toISOString() : null,
+      lastActive: u.lastActive || null,
+      mutualInterests,
+      gender: u.gender || null,
+
+      reasons,
+    };
+  } catch (e) {
+    if (DEBUG_EMB) {
+      const errMsg =
+        typeof e === 'object' && e !== null && 'message' in e ? (e as { message?: unknown }).message : String(e);
+      console.warn(`[matchmaking] candidate ${String(u._id)} error:`, errMsg);
+    }
+    return null;
+  }
+}
+
+/**
+ * Format the final response payload sent to the client.
+ */
+export function formatMatchResponse(
+  matches: CandidateMatch[],
+  limit: number,
+  page: number,
+  myBioVec: number[]
+) {
+  return {
+    page,
+    limit,
+    matches: matches.slice(0, limit),
+    meta: {
+      embeddingModel: EMBEDDING_MODEL,
+      embeddingsUsed: !!(myBioVec.length && matches.some((m) => (m.components?.simE ?? 0) > 0)),
+    },
+  };
+}
+
 // ------------------------ Inline DEBUG probes -------------------------
 
 async function debugEmbeddingProbes() {
@@ -160,22 +415,6 @@ export const getMatches = async (req: Request, res: Response) => {
     const limit = Math.max(1, Math.min(Number(req.query.limit) || PAGE_LIMIT_DEFAULT, PAGE_LIMIT_MAX));
     const page = Math.max(0, Number(req.query.page) || 0);
 
-    // strong filters:
-    // - opposite gender
-    // - active in last X days
-    // - optional: has embedding metadata (prefer precomputed profiles)
-    const candidateFilter: Record<string, unknown> = {
-      _id: { $ne: currentUserId },
-      gender: new RegExp(`^${desiredGender}$`, 'i'),
-      lastActive: { $gte: activeCutoff },
-    };
-
-    // Optionally enforce stored embeddings:
-    // candidateFilter.embedding = { $exists: true, $type: 'array', $ne: [] };
-    // candidateFilter.embeddingDim = { $exists: true };
-    // candidateFilter.embeddingModel = EMBEDDING_MODEL;
-
-    // Exclusion list from query
     const excludeParam = req.query.excludeIds;
     const excludeIds: string[] = Array.isArray(excludeParam)
       ? (excludeParam as string[]).flatMap((x) => String(x).split(','))
@@ -183,9 +422,8 @@ export const getMatches = async (req: Request, res: Response) => {
           .split(',')
           .map((s) => s.trim())
           .filter(Boolean);
-    if (excludeIds.length) {
-      candidateFilter._id = { ...(candidateFilter._id || {}), $nin: excludeIds };
-    }
+
+    const candidateFilter = buildCandidateFilter(currentUserId, desiredGender, activeCutoff, excludeIds);
 
     // indexed sort hint: prefer recently active / has higher quality
     const rawCandidates: UserCandidate[] = await User.find(candidateFilter)
@@ -226,169 +464,20 @@ export const getMatches = async (req: Request, res: Response) => {
     const myInterests = normalizeTags(me.interests);
     const myTraits = me.traits;
 
-    // ------------------ Score candidates ----------------------------
-
     const scored = await Promise.all(
-      rawCandidates.map(async (u, i) => {
-        try {
-          const id = String(u._id);
-
-          // enforce not mixing models/shapes
-          const candStoredOK =
-            Array.isArray(u.embedding) &&
-            u.embedding.length > 0 &&
-            Number.isFinite(u.embeddingDim) &&
-            typeof u.embeddingModel === 'string' &&
-            u.embeddingModel === EMBEDDING_MODEL &&
-            (!haveStoredMe || u.embeddingDim === (me.embeddingDim as number));
-
-          const candText = clampForEmbeddingLocal(selectUserText(u));
-          const candTagsJoined = joinTagsForEmbedding(selectUserTags(u));
-
-          const candBioVec = candStoredOK
-            ? (u.embedding as number[])
-            : embeddingUsable
-            ? await getVec(candText)
-            : [];
-
-          const candTagVec = embeddingUsable ? await getVec(candTagsJoined) : [];
-
-          if (DEBUG_EMB && i < 2) {
-            console.log(
-              `[emb DEBUG] cand ${id} bioLen=${candBioVec.length} tagLen=${candTagVec.length} text~ ${redact(candText)}`
-            );
-          }
-
-          // Embedding similarity (optional degrade) with dimension guard
-          const bioSim =
-            embeddingUsable && candBioVec.length && candBioVec.length === myBioVec.length
-              ? cosineSimilarity(myBioVec, candBioVec)
-              : 0;
-
-          const tagSim =
-            embeddingUsable &&
-            candTagVec.length &&
-            myTagVec.length &&
-            candTagVec.length === myTagVec.length
-              ? cosineSimilarity(myTagVec, candTagVec)
-              : 0;
-
-          // blend bio primary + tags secondary
-          const simE = clamp01(0.8 * bioSim + 0.2 * tagSim);
-
-          // Big Five + complementarity
-          const candTraits = u.traits;
-          const sBig5 = simBigFive(myTraits, candTraits);
-          const sComp = compBigFive(myTraits, candTraits);
-
-          // Attachment
-          const aAdj = attachmentAdjustment(me.attachment, u.attachment);
-
-          // Freshness & quality
-          const fresh = freshnessScore(u.lastActive);
-          const qual = qualityScore(u.qualityScore);
-
-          // Diversity penalty (recency-weighted)
-          const divPenalty = diversityPenalty(u.exposure);
-
-          // If embeddings not usable, renormalize positive weights to sum=1, keep diversity penalty interpretable
-          let score: number;
-          if (!embeddingUsable) {
-            const posWeights = {
-              simBig5: W.simBig5,
-              compBig5: W.compBig5,
-              attachAdj: W.attachAdj,
-              freshness: W.freshness,
-              quality: W.quality,
-            };
-            const posSum =
-              posWeights.simBig5 +
-              posWeights.compBig5 +
-              posWeights.attachAdj +
-              posWeights.freshness +
-              posWeights.quality;
-            const norm = posSum > 0 ? 1 / posSum : 1;
-            const posScore =
-              norm *
-              (posWeights.simBig5 * sBig5 +
-                posWeights.compBig5 * sComp +
-                posWeights.attachAdj * aAdj +
-                posWeights.freshness * fresh +
-                posWeights.quality * qual);
-            // keep penalty scale modest relative to normalized score
-            const penalty = Math.min(0.25, W.diversityPenalty) * divPenalty;
-            score = posScore - penalty;
-          } else {
-            score =
-              W.simE * simE +
-              W.simBig5 * sBig5 +
-              W.compBig5 * sComp +
-              W.attachAdj * aAdj +
-              W.freshness * fresh +
-              W.quality * qual -
-              W.diversityPenalty * divPenalty;
-          }
-
-          // mutual interests for UI
-          const candInterests = normalizeTags(u.interests);
-          const mutualInterests = [...new Set(myInterests.filter((i) => candInterests.includes(i)))].slice(0, 8);
-
-          // avatar URL fix + final fallback
-          const avatarRaw = String(u.avatar || '').trim();
-          let avatarUrl = avatarRaw;
-          if (!avatarRaw.startsWith('http') && !avatarRaw.startsWith('data:')) {
-            const clean = avatarRaw.replace(/^\/+/, '');
-            const pathPart = clean ? (clean.startsWith('avatars/') ? clean : `avatars/${clean}`) : 'avatars/default.svg';
-            avatarUrl = frontendBase ? `${frontendBase}/${pathPart}` : '';
-          }
-          if (!avatarUrl) {
-            const name = encodeURIComponent(u.name || 'User');
-            avatarUrl = `https://ui-avatars.com/api/?name=${name}`;
-          }
-
-          const matchPercentage = Math.max(0, Math.min(100, Math.round(clamp01(score) * 100)));
-
-          const reasons = buildExplanation(myInterests, candInterests, myTraits, candTraits);
-
-          return {
-            id,
-            name: u.name || '',
-            avatar: avatarUrl,
-            bio: u.bio || '',
-            interests: Array.isArray(u.interests) ? u.interests : [],
-            recentMoods: Array.isArray(u.recentMoods) ? u.recentMoods.slice(0, 3) : [],
-            journalCount: typeof u.journalCount === 'number' ? u.journalCount : 0,
-
-            matchPercentage,
-            score: clamp01(score),
-            components: {
-              simE,
-              simBig5: sBig5,
-              compBig5: sComp,
-              attachAdj: aAdj,
-              freshness: fresh,
-              quality: qual,
-              diversityPenalty: divPenalty,
-            },
-
-            isOnline: !!u.isOnline,
-            location: u.location || '',
-            joinedDate: u.joinDate ? new Date(u.joinDate).toISOString() : null,
-            lastActive: u.lastActive || null,
-            mutualInterests,
-            gender: u.gender || null,
-
-            reasons,
-          };
-        } catch (e) {
-          if (DEBUG_EMB) {
-            const errMsg =
-              typeof e === 'object' && e !== null && 'message' in e ? (e as { message?: unknown }).message : String(e);
-            console.warn(`[matchmaking] candidate ${String(u._id)} error:`, errMsg);
-          }
-          return null;
-        }
-      })
+      rawCandidates.map((u, i) =>
+        scoreCandidate(u, {
+          index: i,
+          me,
+          myBioVec,
+          myTagVec,
+          myTraits,
+          myInterests,
+          embeddingUsable,
+          haveStoredMe,
+          frontendBase,
+        })
+      )
     );
 
     const valid = (scored.filter(Boolean) as NonNullable<typeof scored[number]>[]).sort((a, b) => {
@@ -398,16 +487,7 @@ export const getMatches = async (req: Request, res: Response) => {
       return tb - ta;
     });
 
-    // only return up to current page limit
-    return res.json({
-      page,
-      limit,
-      matches: valid.slice(0, limit),
-      meta: {
-        embeddingModel: EMBEDDING_MODEL,
-        embeddingsUsed: !!(myBioVec.length && valid.some((m) => (m.components?.simE ?? 0) > 0)),
-      },
-    });
+    return res.json(formatMatchResponse(valid, limit, page, myBioVec));
   } catch (err) {
     if (err && typeof err === 'object' && 'message' in err) {
       console.error('[matchmaking] getMatches error:', (err as { message?: unknown }).message);
