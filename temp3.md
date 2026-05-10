@@ -4,9 +4,9 @@
 
 PAPUP's design is built around three guiding principles:
 
-1. **Calm & Reflective** — the UI should feel like a safe, cosy space that encourages introspection, not urgency.
+1. **Calm & Reflective** — the UI should feel like a safe, cozy space that encourages introspection, not urgency.
 2. **Intelligent but Approachable** — AI power is always present but never intimidating; Ria is a companion, not a tool.
-3. **Gamified Progress** — credits, streaks, and match-progress motivate consistent journaling without feeling transactional.
+3. **Gamified Progress** — credits, streaks, and match progress motivate consistent journaling without feeling transactional.
 
 ---
 
